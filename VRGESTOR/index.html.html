@@ -1,0 +1,3007 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#090E1A">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="VR GESTOR">
+    <title>VR GESTOR - Gerador Instantâneo de PDF</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        obsidian: '#050811',
+                        navy: {
+                            950: '#050811',
+                            900: '#090E1A',
+                            800: '#111827',
+                            700: '#1E293B',
+                        },
+                        gold: {
+                            300: '#F3D06B',
+                            400: '#E5BE4B',
+                            500: '#D4AF37',
+                            600: '#B08D22',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- html2pdf.js (bundle includes jsPDF + html2canvas) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <!-- Firebase Compat SDK v10 (Realtime Database Sync with automatic localStorage fallback) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-database-compat.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #090E1A;
+            color: #F8FAFC;
+            -webkit-tap-highlight-color: transparent;
+            overflow-x: hidden;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #050811;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1E293B;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #D4AF37;
+        }
+
+        /* Digital Signature Pad */
+        .signature-canvas {
+            touch-action: none;
+            cursor: crosshair;
+            background-color: #FFFFFF;
+            border-radius: 0.75rem;
+            border: 2px dashed #CBD5E1;
+        }
+
+        /* High-Contrast White A4 Document Sheet (prevents blank PDF renders) */
+        .a4-sheet {
+            width: 794px;
+            min-height: 1122px;
+            background-color: #FFFFFF !important;
+            color: #111827 !important;
+            padding: 38px 40px 72px 40px;
+            box-sizing: border-box;
+            font-family: 'Inter', Arial, Helvetica, sans-serif;
+            position: relative;
+            margin: 0 auto;
+            text-align: left;
+            line-height: 1.4;
+        }
+
+        .a4-preview-scroll {
+            width: 100%;
+            overflow-x: auto;
+            display: flex;
+            justify-content: center;
+            background-color: #050811;
+            padding: 16px;
+            border-radius: 14px;
+            border: 1px solid rgba(212, 175, 55, 0.25);
+        }
+
+        @media (max-width: 830px) {
+            .a4-preview-scroll {
+                justify-content: flex-start;
+            }
+        }
+
+        /* Visible Capture Overlay for html2pdf (ensures non-blank PDFs on Android, iOS & Desktop) */
+        #pdf-capture-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 99999;
+            background-color: #FFFFFF;
+            overflow: auto;
+            display: none;
+        }
+
+        .gold-glow {
+            box-shadow: 0 0 24px rgba(212, 175, 55, 0.22);
+        }
+
+        .fade-in {
+            animation: fadeIn 0.2s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Native Print Fallback Styles */
+        @media print {
+            body * {
+                visibility: hidden !important;
+            }
+            #pdf-capture-overlay,
+            #pdf-capture-overlay * {
+                visibility: visible !important;
+            }
+            #pdf-capture-overlay {
+                display: block !important;
+                position: absolute !important;
+                top: 0 !important;
+                left: 0 !important;
+                width: 100% !important;
+                background: #FFFFFF !important;
+            }
+            #pdf-capture-banner {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-navy-900 text-slate-100">
+
+    <!-- ==================== VISIBLE PDF CAPTURE OVERLAY (PREVENTS BLANK ADOBE PDF) ==================== -->
+    <div id="pdf-capture-overlay">
+        <div id="pdf-capture-banner" style="background:#090E1A; color:#D4AF37; padding:10px 16px; font-size:13px; font-weight:800; text-align:center; border-bottom:2px solid #D4AF37;">
+            Gerando arquivo PDF em alta definição... Aguarde um instante.
+        </div>
+        <div id="pdf-capture-target" class="a4-sheet"></div>
+    </div>
+
+    <!-- ==================== CUSTOM TOAST CONTAINER ==================== -->
+    <div id="toast-container" class="fixed top-4 right-4 z-[80] flex flex-col gap-2 max-w-[92vw] sm:max-w-sm pointer-events-none"></div>
+
+    <!-- ==================== CUSTOM CONFIRMATION MODAL ==================== -->
+    <div id="custom-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="bg-navy-800 border border-gold-500/35 rounded-2xl max-w-md w-full p-6 shadow-2xl fade-in">
+            <div class="flex items-center gap-3 mb-3">
+                <div class="w-10 h-10 rounded-xl bg-gold-500/20 text-gold-400 flex items-center justify-center text-lg shrink-0">
+                    <i class="fa-solid fa-circle-question"></i>
+                </div>
+                <h3 id="modal-title" class="text-lg font-extrabold text-white">Confirmar Ação</h3>
+            </div>
+            <p id="modal-message" class="text-slate-300 text-sm leading-relaxed mb-6"></p>
+            <div class="flex justify-end gap-3">
+                <button type="button" id="modal-cancel-btn" class="px-4 py-2.5 rounded-xl bg-obsidian hover:bg-navy-700 border border-slate-700 text-slate-200 text-xs font-bold transition">Cancelar</button>
+                <button type="button" id="modal-confirm-btn" class="px-5 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian text-xs font-extrabold transition">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== DEMO EXPIRED LOCK MODAL ==================== -->
+    <div id="demo-expired-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/85 backdrop-blur-md p-4">
+        <div class="bg-navy-800 border border-gold-500/50 rounded-3xl max-w-md w-full p-6 text-center shadow-2xl fade-in">
+            <div class="w-14 h-14 rounded-2xl bg-red-500/20 border border-red-500/40 text-red-400 flex items-center justify-center text-2xl mx-auto mb-4">
+                <i class="fa-solid fa-hourglass-end"></i>
+            </div>
+            <h3 class="text-xl font-black text-white mb-2">Tempo de Teste Encerrado</h3>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-4">
+                O período de demonstração gratuita chegou ao fim. Ative seu acesso profissional agora para emitir PDFs ilimitados com sua logo e assinatura digital.
+            </p>
+            <div class="bg-obsidian border border-gold-500/30 rounded-2xl p-3.5 mb-5">
+                <span class="text-[11px] uppercase tracking-wider text-gold-400 font-bold block">Plano Profissional VR GESTOR</span>
+                <span id="demo-expired-price-display" class="text-2xl font-black text-white">R$ 70,00<span class="text-xs font-normal text-slate-400">/mês</span></span>
+            </div>
+            <div class="space-y-2.5">
+                <a id="demo-expired-wa-btn" href="#" target="_blank" rel="noopener" class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition">
+                    <i class="fa-brands fa-whatsapp text-lg"></i>
+                    <span>Assinar Agora via WhatsApp</span>
+                </a>
+                <button type="button" onclick="closeDemoExpiredModal()" class="w-full py-2.5 rounded-xl bg-obsidian hover:bg-navy-700 text-slate-300 text-xs font-bold transition">
+                    Voltar para a Tela de Login
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== PWA INSTALL MODAL (ANDROID & iOS) ==================== -->
+    <div id="pwa-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-navy-800 border border-gold-500/45 rounded-2xl max-w-md w-full p-6 shadow-2xl my-auto fade-in">
+            <div class="flex justify-between items-center mb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 text-obsidian flex items-center justify-center font-black text-xl shadow-lg">
+                        VR
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-extrabold text-white">Instalar VR GESTOR</h3>
+                        <p class="text-xs text-gold-400">Aplicativo na tela inicial do celular</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closePwaModal()" class="text-slate-400 hover:text-white p-2">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+
+            <div id="pwa-native-install-box" class="hidden mb-4">
+                <button type="button" id="pwa-install-trigger" class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-gold-500 to-gold-600 hover:from-gold-400 hover:to-gold-500 text-obsidian font-extrabold shadow-lg flex items-center justify-center gap-2 transition">
+                    <i class="fa-brands fa-android text-xl"></i>
+                    <span>Instalar Aplicativo Agora</span>
+                </button>
+            </div>
+
+            <div class="space-y-3 text-xs text-slate-300 bg-obsidian p-4 rounded-xl border border-slate-800 mb-3">
+                <p class="font-bold text-white text-sm"><i class="fa-brands fa-android text-emerald-400 mr-1.5"></i> Android (Google Chrome):</p>
+                <p>1. Toque nos <strong>3 pontinhos (⋮)</strong> no canto superior direito.</p>
+                <p>2. Selecione <strong>"Instalar aplicativo"</strong> ou <strong>"Adicionar à tela inicial"</strong>.</p>
+                <p>3. Confirme em <strong>Instalar</strong>.</p>
+            </div>
+
+            <div class="space-y-2 text-xs text-slate-300 bg-obsidian p-4 rounded-xl border border-slate-800">
+                <p class="font-bold text-white text-sm"><i class="fa-brands fa-apple text-gold-400 mr-1.5"></i> iPhone / iPad (Safari):</p>
+                <p>1. Toque no ícone de <strong>Compartilhar</strong> (quadrado com seta para cima).</p>
+                <p>2. Role para baixo e toque em <strong>"Adicionar à Tela de Início"</strong>.</p>
+                <p>3. Toque em <strong>Adicionar</strong>.</p>
+            </div>
+
+            <button type="button" onclick="closePwaModal()" class="mt-5 w-full py-2.5 rounded-xl bg-obsidian hover:bg-navy-700 border border-slate-700 text-white text-xs font-bold transition">
+                Fechar
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== SCREEN 1: LOGIN & ACCESS ==================== -->
+    <div id="login-screen" class="min-h-screen flex flex-col justify-between p-4 sm:p-6 bg-gradient-to-b from-obsidian via-navy-900 to-navy-800">
+        <!-- Sleek Top Header -->
+        <div class="flex flex-wrap justify-between items-center gap-2 max-w-md w-full mx-auto pt-1">
+            <span id="login-sync-badge" class="text-[11px] font-semibold text-slate-300 bg-navy-800/90 border border-slate-700/80 px-3 py-1 rounded-full flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-gold-400"></span> Modo Local
+            </span>
+            <button type="button" onclick="openPwaModal()" class="text-xs bg-navy-800 hover:bg-navy-700 border border-gold-500/40 text-gold-400 px-3 py-1.5 rounded-full font-bold flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-mobile-screen-button"></i> Instalar App
+            </button>
+        </div>
+
+        <!-- Center Login Card -->
+        <div class="max-w-md w-full mx-auto my-auto py-5">
+            <!-- Brand Header -->
+            <div class="text-center mb-6">
+                <div id="secret-admin-trigger" onclick="handleSecretLogoTap()" class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-gold-400 to-gold-600 text-obsidian font-black text-2xl shadow-xl gold-glow mb-3 cursor-pointer transition transform active:scale-95" title="VR GESTOR">
+                    VR
+                </div>
+                <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white">
+                    VR <span class="text-gold-400">GESTOR</span>
+                </h1>
+                <p class="text-slate-300 text-xs sm:text-sm mt-1.5 font-medium leading-snug">
+                    Gerador Instantâneo de Orçamentos, Recibos, O.S. e Contratos em PDF
+                </p>
+            </div>
+
+            <!-- Login Card -->
+            <div class="bg-navy-800/95 backdrop-blur-md border border-gold-500/25 rounded-3xl p-5 sm:p-6 shadow-2xl">
+                <!-- Mode Switcher (Client/Reseller vs Discreet Admin) -->
+                <div class="flex bg-obsidian p-1 rounded-xl mb-5 border border-slate-800">
+                    <button type="button" id="tab-user-login" onclick="switchLoginMode('user')" class="flex-1 py-2 text-xs sm:text-sm font-extrabold rounded-lg bg-gold-500 text-obsidian transition">
+                        Cliente / Revenda
+                    </button>
+                    <button type="button" id="tab-admin-login" onclick="switchLoginMode('admin')" class="px-3.5 py-2 text-xs text-slate-400 hover:text-gold-400 rounded-lg transition flex items-center gap-1" title="Acesso Administrativo">
+                        <i class="fa-solid fa-lock"></i>
+                    </button>
+                </div>
+
+                <!-- Client / Reseller Login Form -->
+                <form id="user-login-form" onsubmit="handleUserLogin(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">Login / Usuário</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                                <i class="fa-solid fa-user"></i>
+                            </span>
+                            <input type="text" id="login-username" required autocomplete="username" placeholder="Digite seu login"
+                                class="w-full pl-10 pr-4 py-3 bg-obsidian border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-gold-500 transition">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">Senha</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                                <i class="fa-solid fa-key"></i>
+                            </span>
+                            <input type="password" id="login-password" required autocomplete="current-password" placeholder="Digite sua senha"
+                                class="w-full pl-10 pr-11 py-3 bg-obsidian border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-gold-500 transition">
+                            <button type="button" onclick="togglePasswordVisibility('login-password', this)" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-white">
+                                <i class="fa-solid fa-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-gold-500 to-gold-600 hover:from-gold-400 hover:to-gold-500 text-obsidian font-black text-sm shadow-lg shadow-gold-500/20 transition transform active:scale-[0.99] flex items-center justify-center gap-2">
+                        <span>ENTRAR NO SISTEMA</span>
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </button>
+                </form>
+
+                <!-- Discreet Admin Master Form (Password is never displayed anywhere in the UI) -->
+                <form id="admin-login-form" onsubmit="handleAdminLogin(event)" class="hidden space-y-4">
+                    <div class="bg-gold-500/10 border border-gold-500/30 rounded-xl p-3 text-center">
+                        <p class="text-xs font-bold text-gold-400"><i class="fa-solid fa-shield-halved mr-1.5"></i> Acesso Administrativo Master</p>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">Senha Master</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gold-400">
+                                <i class="fa-solid fa-lock"></i>
+                            </span>
+                            <input type="password" id="admin-password-input" required placeholder="Digite a senha administrativa"
+                                class="w-full pl-10 pr-11 py-3 bg-obsidian border border-gold-500/40 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-gold-400 transition">
+                            <button type="button" onclick="togglePasswordVisibility('admin-password-input', this)" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-white">
+                                <i class="fa-solid fa-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full py-3.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian font-black text-sm shadow-lg transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-unlock-keyhole"></i>
+                        <span>ACESSAR PAINEL ADMIN</span>
+                    </button>
+                </form>
+
+                <!-- Expired / Blocked Account Alert -->
+                <div id="account-status-alert" class="hidden mt-4 p-4 rounded-2xl bg-red-950/70 border border-red-500/50 text-center space-y-3 fade-in">
+                    <div class="w-10 h-10 rounded-full bg-red-500/20 text-red-400 flex items-center justify-center mx-auto text-lg">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    </div>
+                    <h4 id="status-alert-title" class="text-sm font-extrabold text-red-300">Acesso Indisponível</h4>
+                    <p id="status-alert-msg" class="text-xs text-slate-200 leading-relaxed"></p>
+                    <a id="status-whatsapp-link" href="#" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition">
+                        <i class="fa-brands fa-whatsapp text-base"></i>
+                        <span>Renovar / Ativar no WhatsApp</span>
+                    </a>
+                </div>
+
+                <!-- One-Click Demo Buttons -->
+                <div class="mt-6 pt-5 border-t border-slate-700/70">
+                    <p class="text-[11px] text-center text-slate-400 uppercase tracking-wider font-bold mb-3">
+                        Testar Demonstração com 1 Clique
+                    </p>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button type="button" onclick="loginDemo('cliente')" class="py-2.5 px-3 rounded-xl bg-obsidian hover:bg-navy-700 border border-slate-700 text-xs font-bold text-slate-100 flex flex-col items-center justify-center gap-1 transition">
+                            <span><i class="fa-solid fa-file-pdf text-gold-400 mr-1"></i> Demo Cliente</span>
+                            <span id="demo-client-duration-label" class="text-[10px] text-emerald-400 font-semibold">15 min</span>
+                        </button>
+                        <button type="button" onclick="loginDemo('revenda')" class="py-2.5 px-3 rounded-xl bg-obsidian hover:bg-navy-700 border border-slate-700 text-xs font-bold text-slate-100 flex flex-col items-center justify-center gap-1 transition">
+                            <span><i class="fa-solid fa-users-gear text-gold-400 mr-1"></i> Demo Revenda</span>
+                            <span id="demo-reseller-duration-label" class="text-[10px] text-emerald-400 font-semibold">15 min</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dynamic Monthly Plan Card -->
+            <div class="mt-4 bg-navy-800/80 border border-gold-500/30 rounded-2xl p-4 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-extrabold text-gold-400">Plano Profissional VR GESTOR</p>
+                    <p class="text-[11px] text-slate-300 mt-0.5">PDFs ilimitados com sua logo e assinatura digital</p>
+                </div>
+                <div class="text-right shrink-0 ml-2">
+                    <span id="login-plan-price-display" class="block text-base font-black text-white">R$ 70,00<span class="text-[11px] font-normal text-slate-400">/mês</span></span>
+                    <span class="block text-[10px] font-bold text-emerald-400">Liberação Imediata</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Two-Line Footer -->
+        <footer class="text-center text-[11px] text-slate-400 pb-2 leading-relaxed font-medium">
+            Todos os direitos reservados<br>
+            <span class="text-gold-400 font-bold">VR INFORMÁTICA</span>
+        </footer>
+    </div>
+
+    <!-- ==================== SCREEN 2: MAIN APPLICATION SHELL ==================== -->
+    <div id="app-screen" class="hidden min-h-screen flex flex-col bg-navy-900">
+        <!-- Sticky Top Header -->
+        <header class="sticky top-0 z-30 bg-obsidian/95 backdrop-blur-md border-b border-gold-500/20 px-4 py-3">
+            <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 text-obsidian font-black text-base flex items-center justify-center shadow">
+                        VR
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-sm sm:text-base font-black text-white leading-none">VR <span class="text-gold-400">GESTOR</span></span>
+                            <span id="header-role-badge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-gold-500/20 text-gold-400 uppercase">Cliente</span>
+                        </div>
+                        <p id="header-user-info" class="text-[11px] text-slate-400 mt-0.5 truncate max-w-[190px] sm:max-w-xs">Painel Ativo</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <!-- Live Demo Countdown Pill -->
+                    <div id="demo-countdown-pill" class="hidden items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/15 border border-amber-400/50 text-amber-300 text-xs font-extrabold">
+                        <i class="fa-solid fa-stopwatch"></i>
+                        <span>Demo: <span id="demo-countdown-value" class="font-mono">00:00</span></span>
+                    </div>
+
+                    <button type="button" onclick="openPwaModal()" class="p-2 rounded-xl bg-navy-800 hover:bg-navy-700 border border-slate-700 text-gold-400 text-sm transition" title="Instalar App">
+                        <i class="fa-solid fa-mobile-screen-button"></i>
+                    </button>
+                    <button type="button" onclick="logout()" class="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 text-xs font-extrabold flex items-center gap-1.5 transition">
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                        <span class="hidden sm:inline">Sair</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Role-Based Navigation Tabs -->
+        <nav class="bg-navy-800/90 border-b border-slate-800 sticky top-[61px] z-20 overflow-x-auto">
+            <div id="main-nav-tabs" class="max-w-6xl mx-auto flex px-2 sm:px-4 gap-1 min-w-max"></div>
+        </nav>
+
+        <!-- Main Workspace -->
+        <main class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 pb-20 space-y-6">
+
+            <!-- ==================== TAB 1: GERADOR DE PDF A4 ==================== -->
+            <section id="view-generator" class="hidden space-y-5 fade-in">
+                <!-- 1. Document Type & Number -->
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-4 sm:p-5">
+                    <h2 class="text-xs sm:text-sm font-extrabold text-gold-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-file-signature"></i> 1. Tipo de Documento
+                    </h2>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <button type="button" onclick="selectDocType('ORÇAMENTO')" data-doctype="ORÇAMENTO" class="doc-type-btn py-3 px-3 rounded-xl border-2 border-gold-500 bg-gold-500/15 text-white font-bold text-xs sm:text-sm flex flex-col items-center gap-1.5 transition">
+                            <i class="fa-solid fa-file-invoice-dollar text-lg text-gold-400"></i>
+                            <span>Orçamento</span>
+                        </button>
+                        <button type="button" onclick="selectDocType('RECIBO DE PAGAMENTO')" data-doctype="RECIBO DE PAGAMENTO" class="doc-type-btn py-3 px-3 rounded-xl border border-slate-700 bg-obsidian text-slate-300 font-semibold text-xs sm:text-sm flex flex-col items-center gap-1.5 transition">
+                            <i class="fa-solid fa-receipt text-lg text-emerald-400"></i>
+                            <span>Recibo</span>
+                        </button>
+                        <button type="button" onclick="selectDocType('ORDEM DE SERVIÇO')" data-doctype="ORDEM DE SERVIÇO" class="doc-type-btn py-3 px-3 rounded-xl border border-slate-700 bg-obsidian text-slate-300 font-semibold text-xs sm:text-sm flex flex-col items-center gap-1.5 transition">
+                            <i class="fa-solid fa-screwdriver-wrench text-lg text-sky-400"></i>
+                            <span>Ordem de Serviço (O.S.)</span>
+                        </button>
+                        <button type="button" onclick="selectDocType('CONTRATO DE PRESTAÇÃO DE SERVIÇOS')" data-doctype="CONTRATO DE PRESTAÇÃO DE SERVIÇOS" class="doc-type-btn py-3 px-3 rounded-xl border border-slate-700 bg-obsidian text-slate-300 font-semibold text-xs sm:text-sm flex flex-col items-center gap-1.5 transition">
+                            <i class="fa-solid fa-file-contract text-lg text-purple-400"></i>
+                            <span>Contrato</span>
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Número Sequencial</label>
+                            <input type="text" id="doc-number" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-gold-400 font-mono font-bold focus:border-gold-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Data de Emissão</label>
+                            <input type="date" id="doc-date" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Validade / Previsão de Entrega</label>
+                            <input type="date" id="doc-due-date" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Client Data -->
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-4 sm:p-5">
+                    <h2 class="text-xs sm:text-sm font-extrabold text-gold-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-user-tie"></i> 2. Dados do Cliente
+                    </h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Nome Completo / Empresa *</label>
+                            <input type="text" id="client-name" placeholder="Ex: Carlos Andrade" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">CPF / CNPJ</label>
+                            <input type="text" id="client-doc" placeholder="000.000.000-00" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">WhatsApp / Telefone</label>
+                            <input type="tel" id="client-phone" placeholder="(21) 99999-9999" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Endereço / Local do Serviço</label>
+                            <input type="text" id="client-address" placeholder="Rua das Palmeiras, 80 - Centro" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Dynamic Line Items -->
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-4 sm:p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-xs sm:text-sm font-extrabold text-gold-400 uppercase tracking-wider flex items-center gap-2">
+                            <i class="fa-solid fa-list-check"></i> 3. Itens / Serviços / Produtos
+                        </h2>
+                        <button type="button" onclick="addDocItem()" class="px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian font-extrabold text-xs flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-plus"></i> Adicionar Item
+                        </button>
+                    </div>
+
+                    <div id="doc-items-container" class="space-y-3"></div>
+
+                    <!-- Discount & Automatic Totals -->
+                    <div class="mt-4 pt-4 border-t border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="flex items-center gap-3">
+                            <label class="text-xs text-slate-400">Desconto (R$):</label>
+                            <input type="number" id="doc-discount" value="0" min="0" step="0.01" oninput="recalculateTotals()" class="w-28 px-3 py-2 bg-obsidian border border-slate-700 rounded-xl text-sm text-white font-semibold focus:border-gold-500 focus:outline-none">
+                        </div>
+                        <div class="bg-obsidian px-4 py-3 rounded-xl border border-gold-500/30 flex items-center justify-between sm:justify-end gap-4">
+                            <div class="text-xs text-slate-400">
+                                Subtotal: <span id="display-subtotal" class="text-slate-200 font-bold">R$ 0,00</span>
+                            </div>
+                            <div class="text-base font-black text-gold-400">
+                                Total: <span id="display-total">R$ 0,00</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. Conditions, Warranty & Clauses -->
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-4 sm:p-5">
+                    <h2 class="text-xs sm:text-sm font-extrabold text-gold-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-handshake"></i> 4. Pagamento, Garantia &amp; Cláusulas
+                    </h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Forma de Pagamento</label>
+                            <select id="doc-payment" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                                <option value="PIX">PIX</option>
+                                <option value="Dinheiro">Dinheiro</option>
+                                <option value="Cartão de Crédito">Cartão de Crédito</option>
+                                <option value="Cartão de Débito">Cartão de Débito</option>
+                                <option value="50% Entrada + 50% na Entrega">50% Entrada + 50% na Entrega</option>
+                                <option value="Boleto / Transferência">Boleto / Transferência</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Prazo / Garantia</label>
+                            <input type="text" id="doc-warranty" value="Garantia de 90 dias conforme o serviço" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Observações / Cláusulas Contratuais</label>
+                        <textarea id="doc-notes" rows="3" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none"></textarea>
+                    </div>
+                </div>
+
+                <!-- 5. Touch & Mouse Digital Signatures -->
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-4 sm:p-5">
+                    <h2 class="text-xs sm:text-sm font-extrabold text-gold-400 uppercase tracking-wider mb-1 flex items-center gap-2">
+                        <i class="fa-solid fa-pen-nib"></i> 5. Assinatura Digital na Tela
+                    </h2>
+                    <p class="text-xs text-slate-400 mb-4">Desenhe com o dedo no celular ou com o mouse no computador.</p>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <div class="flex justify-between items-center mb-1.5">
+                                <span class="text-xs font-bold text-slate-200">Assinatura do Prestador / Empresa</span>
+                                <button type="button" onclick="clearSignature('provider')" class="text-xs text-red-400 hover:text-red-300 font-bold">
+                                    <i class="fa-solid fa-eraser mr-1"></i>Limpar Assinatura
+                                </button>
+                            </div>
+                            <canvas id="sig-provider" class="signature-canvas w-full h-32"></canvas>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between items-center mb-1.5">
+                                <span class="text-xs font-bold text-slate-200">Assinatura do Cliente</span>
+                                <button type="button" onclick="clearSignature('client')" class="text-xs text-red-400 hover:text-red-300 font-bold">
+                                    <i class="fa-solid fa-eraser mr-1"></i>Limpar Assinatura
+                                </button>
+                            </div>
+                            <canvas id="sig-client" class="signature-canvas w-full h-32"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Generator Actions -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <button type="button" onclick="openPdfPreviewModal()" class="py-4 px-4 rounded-2xl bg-navy-800 hover:bg-navy-700 border border-gold-500/40 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition">
+                        <i class="fa-solid fa-eye text-gold-400"></i>
+                        <span>Pré-Visualizar A4</span>
+                    </button>
+                    <button type="button" onclick="generateAndDownloadPDF(false)" class="py-4 px-4 rounded-2xl bg-gradient-to-r from-gold-500 to-gold-600 hover:from-gold-400 hover:to-gold-500 text-obsidian font-black text-xs sm:text-sm shadow-lg flex items-center justify-center gap-2 transition">
+                        <i class="fa-solid fa-file-pdf text-base"></i>
+                        <span>Baixar PDF</span>
+                    </button>
+                    <button type="button" onclick="triggerNativePrintPDF()" class="py-4 px-4 rounded-2xl bg-navy-800 hover:bg-navy-700 border border-slate-600 text-slate-100 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition">
+                        <i class="fa-solid fa-print text-sky-400"></i>
+                        <span>Imprimir / Salvar PDF Nativo</span>
+                    </button>
+                    <button type="button" onclick="generateAndDownloadPDF(true)" class="py-4 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm shadow-lg flex items-center justify-center gap-2 transition">
+                        <i class="fa-brands fa-whatsapp text-lg"></i>
+                        <span>PDF no WhatsApp</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 2: MEUS DADOS & LOGO ==================== -->
+            <section id="view-company" class="hidden space-y-5 fade-in">
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-5 sm:p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h2 class="text-lg font-black text-white">Dados da Minha Empresa</h2>
+                            <p class="text-xs text-slate-400">Salve uma única vez para incluir sua logo, PIX e dados em todos os documentos.</p>
+                        </div>
+                        <span class="w-10 h-10 rounded-xl bg-gold-500/20 text-gold-400 flex items-center justify-center">
+                            <i class="fa-solid fa-building"></i>
+                        </span>
+                    </div>
+
+                    <form onsubmit="saveCompanyProfile(event)" class="space-y-4">
+                        <div class="bg-obsidian border border-slate-700/80 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-4">
+                            <div class="w-24 h-24 rounded-xl bg-navy-800 border-2 border-dashed border-slate-600 flex items-center justify-center overflow-hidden shrink-0">
+                                <img id="company-logo-img" src="" alt="Logo da Empresa" class="hidden w-full h-full object-contain bg-white p-1">
+                                <div id="company-logo-placeholder" class="text-center text-slate-500 text-xs p-2">
+                                    <i class="fa-solid fa-image text-xl mb-1 block"></i>
+                                    Sem Logo
+                                </div>
+                            </div>
+                            <div class="flex-1 text-center sm:text-left">
+                                <h3 class="text-sm font-bold text-white">Logotipo Profissional</h3>
+                                <p class="text-xs text-slate-400 mt-0.5 mb-3">Selecione uma imagem (PNG ou JPG) da galeria ou computador.</p>
+                                <div class="flex flex-wrap justify-center sm:justify-start gap-2">
+                                    <label class="cursor-pointer px-4 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian font-extrabold text-xs transition inline-flex items-center gap-1.5">
+                                        <i class="fa-solid fa-upload"></i> Enviar Logo
+                                        <input type="file" id="company-logo-input" accept="image/*" onchange="handleLogoUpload(event)" class="hidden">
+                                    </label>
+                                    <button type="button" onclick="removeCompanyLogo()" class="px-3 py-2 rounded-xl bg-navy-800 hover:bg-navy-700 border border-slate-700 text-slate-300 text-xs font-bold transition">
+                                        Remover Logo
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-300 mb-1">Nome da Empresa / Profissional *</label>
+                                <input type="text" id="comp-name" required placeholder="Ex: VR Soluções & Manutenção" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-300 mb-1">CPF / CNPJ</label>
+                                <input type="text" id="comp-doc" placeholder="00.000.000/0001-00" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-300 mb-1">WhatsApp / Telefone *</label>
+                                <input type="tel" id="comp-phone" required placeholder="(21) 98888-7777" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-300 mb-1">Chave PIX</label>
+                                <input type="text" id="comp-pix" placeholder="E-mail, CPF, CNPJ ou Chave Aleatória" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="block text-xs font-bold text-slate-300 mb-1">Endereço Completo</label>
+                                <input type="text" id="comp-address" placeholder="Rua Central, 100 - Centro - Rio de Janeiro/RJ" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="block text-xs font-bold text-slate-300 mb-1">Observações Padrão</label>
+                                <textarea id="comp-default-notes" rows="2" placeholder="Ex: Agradecemos a confiança em nossos serviços." class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none"></textarea>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-gradient-to-r from-gold-500 to-gold-600 hover:from-gold-400 hover:to-gold-500 text-obsidian font-black text-sm shadow-lg flex items-center justify-center gap-2 transition">
+                            <i class="fa-solid fa-floppy-disk"></i>
+                            <span>Salvar Dados da Empresa</span>
+                        </button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 3: HISTÓRICO DE DOCUMENTOS ==================== -->
+            <section id="view-history" class="hidden space-y-4 fade-in">
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg font-black text-white">Histórico de Documentos Emitidos</h2>
+                        <p class="text-xs text-slate-400">Orçamentos, Recibos, O.S. e Contratos com numeração sequencial (#0001, #0002...).</p>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <select id="history-type-filter" onchange="renderHistoryList()" class="px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-xs text-white font-semibold focus:border-gold-500 focus:outline-none">
+                            <option value="ALL">Todos os Tipos</option>
+                            <option value="ORÇAMENTO">Orçamentos</option>
+                            <option value="RECIBO DE PAGAMENTO">Recibos</option>
+                            <option value="ORDEM DE SERVIÇO">Ordens de Serviço (O.S.)</option>
+                            <option value="CONTRATO DE PRESTAÇÃO DE SERVIÇOS">Contratos</option>
+                        </select>
+                        <input type="text" id="history-search" oninput="renderHistoryList()" placeholder="Buscar cliente ou nº..." class="px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-xs text-white focus:border-gold-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div id="history-list-container" class="space-y-3"></div>
+            </section>
+
+            <!-- ==================== TAB 4: PAINEL ADMIN MASTER & REVENDA ==================== -->
+            <section id="view-management" class="hidden space-y-5 fade-in">
+                <!-- Metrics Cards -->
+                <div id="management-metrics" class="grid grid-cols-2 sm:grid-cols-5 gap-3"></div>
+
+                <!-- ADMIN MASTER ONLY: PLAN PRICE & DEMO TRIAL DURATION CONTROLLER -->
+                <div id="admin-demo-config-card" class="hidden bg-navy-800 border border-gold-500/40 rounded-2xl p-4 sm:p-5 shadow-xl">
+                    <!-- Configurable Monthly Plan Price -->
+                    <div class="mb-4 pb-4 border-b border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-sm sm:text-base font-extrabold text-gold-400 flex items-center gap-2">
+                                <i class="fa-solid fa-tag"></i> Valor do Plano Mensal (R$)
+                            </h3>
+                            <p class="text-xs text-slate-400 mt-0.5">Altere quando quiser (padrão <span class="text-slate-200 font-semibold">70,00</span>). Atualiza o card de login, alertas de bloqueio e mensagens do WhatsApp.</p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span class="text-xs font-black text-gold-400">R$</span>
+                            <input type="text" id="cfg-plan-price" value="70,00" placeholder="70,00" class="w-28 px-3 py-2 bg-obsidian border border-gold-500/50 rounded-xl text-sm text-white font-mono font-bold focus:border-gold-400 focus:outline-none">
+                            <span class="text-xs text-slate-400 font-semibold">/mês</span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h3 class="text-sm sm:text-base font-extrabold text-gold-400 flex items-center gap-2">
+                                <i class="fa-solid fa-clock-rotate-left"></i> Tempo de Teste das Contas Demo
+                            </h3>
+                            <p class="text-xs text-slate-400 mt-0.5">Defina quanto tempo duram os testes de <strong>Demo Cliente</strong> e <strong>Demo Revenda</strong> (use <span class="text-gold-400 font-bold">0</span> para desativar).</p>
+                        </div>
+                        <span class="text-[11px] px-2.5 py-1 rounded-full bg-gold-500/15 text-gold-400 font-bold self-start sm:self-auto">Admin Master</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="bg-obsidian border border-slate-700/80 rounded-xl p-3.5">
+                            <label class="block text-xs font-bold text-white mb-2">Duração — Demo Cliente</label>
+                            <div class="flex gap-2">
+                                <input type="number" id="cfg-demo-client-val" min="0" max="9999" value="15" class="w-24 px-3 py-2 bg-navy-800 border border-slate-700 rounded-lg text-sm text-white font-mono font-bold focus:border-gold-500 focus:outline-none">
+                                <select id="cfg-demo-client-unit" class="flex-1 px-3 py-2 bg-navy-800 border border-slate-700 rounded-lg text-xs text-white font-semibold focus:border-gold-500 focus:outline-none">
+                                    <option value="minutes" selected>Minutos</option>
+                                    <option value="hours">Horas</option>
+                                    <option value="days">Dias</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="bg-obsidian border border-slate-700/80 rounded-xl p-3.5">
+                            <label class="block text-xs font-bold text-white mb-2">Duração — Demo Revenda</label>
+                            <div class="flex gap-2">
+                                <input type="number" id="cfg-demo-reseller-val" min="0" max="9999" value="15" class="w-24 px-3 py-2 bg-navy-800 border border-slate-700 rounded-lg text-sm text-white font-mono font-bold focus:border-gold-500 focus:outline-none">
+                                <select id="cfg-demo-reseller-unit" class="flex-1 px-3 py-2 bg-navy-800 border border-slate-700 rounded-lg text-xs text-white font-semibold focus:border-gold-500 focus:outline-none">
+                                    <option value="minutes" selected>Minutos</option>
+                                    <option value="hours">Horas</option>
+                                    <option value="days">Dias</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-[11px] text-slate-400">Ao encerrar o cronômetro, a sessão Demo bloqueia automaticamente.</span>
+                        <button type="button" onclick="saveDemoConfig()" class="px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian font-extrabold text-xs flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-check"></i> Salvar Valor &amp; Tempo de Teste
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ADMIN MASTER ONLY: FIREBASE REALTIME DATABASE CLOUD SYNC -->
+                <div id="admin-firebase-card" class="hidden bg-navy-800 border border-slate-700/80 rounded-2xl p-4 sm:p-5 shadow-xl">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h3 class="text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-cloud-arrow-up text-gold-400"></i> Sincronização em Nuvem (Firebase Realtime Database)
+                            </h3>
+                            <p class="text-xs text-slate-400 mt-0.5">Sincronize logins, bloqueios, validades, valor do plano, tempo Demo e documentos entre celulares e computadores. Sem configuração, opera em <code class="text-gold-400">Modo Local</code>.</p>
+                        </div>
+                        <span id="admin-cloud-status-badge" class="text-[11px] px-3 py-1 rounded-full bg-obsidian border border-slate-700 text-amber-400 font-bold self-start sm:self-auto">
+                            Modo Local
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 mb-3">
+                        <input type="text" id="fb-apiKey" placeholder="apiKey" class="px-3 py-2 bg-obsidian border border-slate-700 rounded-lg text-xs text-white font-mono focus:border-gold-500 focus:outline-none">
+                        <input type="text" id="fb-authDomain" placeholder="authDomain" class="px-3 py-2 bg-obsidian border border-slate-700 rounded-lg text-xs text-white font-mono focus:border-gold-500 focus:outline-none">
+                        <input type="text" id="fb-databaseURL" placeholder="databaseURL (https://...firebaseio.com)" class="px-3 py-2 bg-obsidian border border-slate-700 rounded-lg text-xs text-white font-mono focus:border-gold-500 focus:outline-none">
+                        <input type="text" id="fb-projectId" placeholder="projectId" class="px-3 py-2 bg-obsidian border border-slate-700 rounded-lg text-xs text-white font-mono focus:border-gold-500 focus:outline-none">
+                        <input type="text" id="fb-appId" placeholder="appId" class="px-3 py-2 bg-obsidian border border-slate-700 rounded-lg text-xs text-white font-mono focus:border-gold-500 focus:outline-none">
+                    </div>
+
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="saveAndConnectFirebase()" class="px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian font-extrabold text-xs flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-link"></i> Conectar e Sincronizar
+                        </button>
+                        <button type="button" onclick="pushLocalStateToFirebase()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-upload"></i> Enviar Dados Locais para Nuvem
+                        </button>
+                        <button type="button" onclick="disconnectFirebase()" class="px-3.5 py-2.5 rounded-xl bg-obsidian hover:bg-navy-700 border border-slate-700 text-slate-300 font-bold text-xs flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-plug-circle-xmark"></i> Desconectar
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Action Bar -->
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 id="mgmt-panel-title" class="text-base sm:text-lg font-black text-white">Gerenciamento de Acessos</h2>
+                        <p id="mgmt-panel-subtitle" class="text-xs text-slate-400">Crie, edite, bloqueie, renove (+30d, +60d, +90d, +365d) ou envie credenciais pelo WhatsApp.</p>
+                    </div>
+                    <button type="button" onclick="openUserFormModal()" class="px-4 py-3 rounded-xl bg-gradient-to-r from-gold-500 to-gold-600 hover:from-gold-400 hover:to-gold-500 text-obsidian font-black text-xs sm:text-sm shadow-lg flex items-center justify-center gap-2 transition shrink-0">
+                        <i class="fa-solid fa-user-plus"></i>
+                        <span>Novo Acesso</span>
+                    </button>
+                </div>
+
+                <!-- Search & Filter -->
+                <div class="flex flex-wrap gap-2.5">
+                    <input type="text" id="mgmt-search" oninput="renderUsersManagementList()" placeholder="Buscar por nome ou login..." class="flex-1 min-w-[200px] px-3.5 py-2.5 bg-navy-800 border border-slate-700 rounded-xl text-xs text-white focus:border-gold-500 focus:outline-none">
+                    <select id="mgmt-filter-status" onchange="renderUsersManagementList()" class="px-3.5 py-2.5 bg-navy-800 border border-slate-700 rounded-xl text-xs text-white font-semibold focus:border-gold-500 focus:outline-none">
+                        <option value="all">Todos os Status</option>
+                        <option value="active">Ativos</option>
+                        <option value="expired">Expirados</option>
+                        <option value="blocked">Bloqueados</option>
+                    </select>
+                </div>
+
+                <!-- Users List -->
+                <div id="mgmt-users-list" class="space-y-3"></div>
+            </section>
+
+            <!-- ==================== TAB 5: AUDITORIA GLOBAL DE DOCUMENTOS (ADMIN) ==================== -->
+            <section id="view-audit" class="hidden space-y-4 fade-in">
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg font-black text-white">Auditoria Global de Documentos</h2>
+                        <p class="text-xs text-slate-400">Visualize todos os Orçamentos, Recibos, O.S. e Contratos emitidos no sistema.</p>
+                    </div>
+                    <input type="text" id="audit-search" oninput="renderGlobalAuditList()" placeholder="Filtrar por cliente, nº ou emissor..." class="px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-xs text-white focus:border-gold-500 focus:outline-none">
+                </div>
+                <div id="audit-list-container" class="space-y-3"></div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- ==================== MODAL: CREATE / EDIT CLIENT OR RESELLER ==================== -->
+    <div id="user-form-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-navy-800 border border-gold-500/40 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl my-auto fade-in">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="user-modal-title" class="text-lg font-black text-white">Novo Acesso</h3>
+                <button type="button" onclick="closeUserFormModal()" class="text-slate-400 hover:text-white p-1.5">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+
+            <form onsubmit="saveManagedUser(event)" class="space-y-3.5">
+                <input type="hidden" id="edit-user-id">
+
+                <div id="role-selector-group">
+                    <label class="block text-xs font-bold text-slate-300 mb-1">Tipo de Conta</label>
+                    <select id="form-user-role" onchange="toggleResellerFields()" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                        <option value="cliente">Cliente Final (Gerador de PDF)</option>
+                        <option value="revenda">Revendedor (Painel de Revenda + PDF)</option>
+                    </select>
+                </div>
+
+                <div id="reseller-limit-group" class="hidden">
+                    <label class="block text-xs font-bold text-gold-400 mb-1">Limite de Clientes do Revendedor</label>
+                    <input type="number" id="form-reseller-limit" value="50" min="1" max="9999" class="w-full px-3.5 py-2.5 bg-obsidian border border-gold-500/40 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-300 mb-1">Nome / Empresa *</label>
+                        <input type="text" id="form-user-name" required placeholder="Ex: Oficina Turbo" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-300 mb-1">WhatsApp</label>
+                        <input type="tel" id="form-user-phone" placeholder="5521999999999" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="bg-obsidian p-3.5 rounded-xl border border-slate-700/80 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-gold-400">Credenciais de Acesso</span>
+                        <button type="button" onclick="autoGenerateCredentials()" class="text-xs bg-gold-500/20 hover:bg-gold-500/30 text-gold-400 px-2.5 py-1 rounded-lg font-bold transition">
+                            <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Gerar Login/Senha
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Login *</label>
+                            <input type="text" id="form-user-login" required class="w-full px-3 py-2 bg-navy-800 border border-slate-700 rounded-lg text-xs text-white font-mono focus:border-gold-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Senha *</label>
+                            <input type="text" id="form-user-pass" required class="w-full px-3 py-2 bg-navy-800 border border-slate-700 rounded-lg text-xs text-white font-mono focus:border-gold-500 focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-300 mb-1">Validade</label>
+                        <select id="form-user-days" onchange="updateFormExpirationDate()" class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                            <option value="30">30 Dias (Mensal - R$ 70,00/mês)</option>
+                            <option value="60">60 Dias</option>
+                            <option value="90">90 Dias</option>
+                            <option value="365">365 Dias</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-300 mb-1">Data de Vencimento</label>
+                        <input type="date" id="form-user-expires" required class="w-full px-3.5 py-2.5 bg-obsidian border border-slate-700 rounded-xl text-sm text-white focus:border-gold-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2.5 pt-3">
+                    <button type="button" onclick="closeUserFormModal()" class="px-4 py-2.5 rounded-xl bg-obsidian hover:bg-navy-700 border border-slate-700 text-slate-200 text-xs font-bold transition">Cancelar</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian text-xs font-black transition">Salvar Acesso</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: A4 DOCUMENT LIVE PREVIEW ==================== -->
+    <div id="pdf-preview-modal" class="fixed inset-0 z-50 hidden flex-col bg-obsidian/95 backdrop-blur-md">
+        <div class="bg-navy-900 border-b border-gold-500/25 px-4 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="closePdfPreviewModal()" class="px-3.5 py-2 rounded-xl bg-navy-800 hover:bg-navy-700 border border-slate-700 text-white text-xs font-bold flex items-center gap-1.5">
+                    <i class="fa-solid fa-arrow-left text-gold-400"></i> Voltar
+                </button>
+                <span class="text-xs sm:text-sm font-extrabold text-gold-400 hidden sm:inline">Pré-Visualização A4</span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="generateAndDownloadPDF(false)" class="px-3.5 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian text-xs font-black flex items-center gap-1.5 shadow transition">
+                    <i class="fa-solid fa-download"></i> Baixar PDF
+                </button>
+                <button type="button" onclick="triggerNativePrintPDF()" class="px-3.5 py-2.5 rounded-xl bg-navy-800 hover:bg-navy-700 border border-slate-600 text-white text-xs font-bold flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-print text-sky-400"></i> Salvar PDF Nativo
+                </button>
+                <button type="button" onclick="generateAndDownloadPDF(true)" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow transition">
+                    <i class="fa-brands fa-whatsapp text-base"></i> WhatsApp
+                </button>
+            </div>
+        </div>
+
+        <div class="flex-1 overflow-auto p-3 sm:p-6">
+            <div class="a4-preview-scroll mx-auto">
+                <div id="a4-preview-sheet" class="a4-sheet"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== JAVASCRIPT APPLICATION LOGIC ==================== -->
+    <script>
+        /* ==========================================================================
+           1. DYNAMIC PWA MANIFEST & INSTALL MODAL
+           ========================================================================== */
+        let deferredInstallPrompt = null;
+
+        function initPWA() {
+            const manifestObj = {
+                name: "VR GESTOR - Gerador Instantâneo de PDF",
+                short_name: "VR GESTOR",
+                description: "Gerador Instantâneo de Orçamentos, Recibos, O.S. e Contratos em PDF com Assinatura Digital.",
+                start_url: window.location.href,
+                display: "standalone",
+                background_color: "#090E1A",
+                theme_color: "#090E1A",
+                orientation: "portrait",
+                icons: [
+                    {
+                        src: "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#D4AF37"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="220" fill="#050811">VR</text></svg>'),
+                        sizes: "512x512",
+                        type: "image/svg+xml",
+                        purpose: "any maskable"
+                    }
+                ]
+            };
+
+            const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/json' });
+            const manifestLink = document.createElement('link');
+            manifestLink.rel = 'manifest';
+            manifestLink.href = URL.createObjectURL(blob);
+            document.head.appendChild(manifestLink);
+
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredInstallPrompt = e;
+                const nativeBox = document.getElementById('pwa-native-install-box');
+                if (nativeBox) nativeBox.classList.remove('hidden');
+            });
+
+            const installBtn = document.getElementById('pwa-install-trigger');
+            if (installBtn) {
+                installBtn.addEventListener('click', async () => {
+                    if (!deferredInstallPrompt) return;
+                    deferredInstallPrompt.prompt();
+                    const { outcome } = await deferredInstallPrompt.userChoice;
+                    if (outcome === 'accepted') {
+                        showToast('VR GESTOR instalado no dispositivo!', 'success');
+                    }
+                    deferredInstallPrompt = null;
+                    closePwaModal();
+                });
+            }
+        }
+
+        function openPwaModal() {
+            const modal = document.getElementById('pwa-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closePwaModal() {
+            const modal = document.getElementById('pwa-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        /* ==========================================================================
+           2. STORAGE KEYS, PRICING, DEMO TIMERS & FIREBASE SYNC
+           ========================================================================== */
+        const DB_KEYS = {
+            USERS: 'vr_gestor_users_v3',
+            SESSION: 'vr_gestor_session_v3',
+            DEMO_CONFIG: 'vr_gestor_demo_cfg_v3',
+            FIREBASE_CONFIG: 'vr_gestor_firebase_cfg_v3',
+            COMPANY_PREFIX: 'vr_gestor_company_',
+            HISTORY_ALL: 'vr_gestor_docs_history_v3',
+            SEQ_COUNTER: 'vr_gestor_seq_counter_v3'
+        };
+
+        const MASTER_ADMIN_KEY = "Admin2026";
+        const SUPPORT_WHATSAPP = "5521999999999";
+
+        let currentSession = null;
+        let demoCountdownInterval = null;
+        let selectedDocType = 'ORÇAMENTO';
+        let docItems = [];
+        let companyProfile = {
+            name: '',
+            doc: '',
+            phone: '',
+            pix: '',
+            address: '',
+            defaultNotes: '',
+            logo: ''
+        };
+
+        let sigPads = {
+            provider: { canvas: null, ctx: null, drawing: false, hasStrokes: false },
+            client: { canvas: null, ctx: null, drawing: false, hasStrokes: false }
+        };
+
+        let firebaseDbInstance = null;
+        let firebaseListenersActive = false;
+
+        function addDaysToToday(days) {
+            const d = new Date();
+            d.setDate(d.getDate() + parseInt(days, 10));
+            return d.toISOString().split('T')[0];
+        }
+
+        function normalizePlanPrice(rawVal) {
+            const cleaned = String(rawVal ?? '70,00').replace(/[^0-9.,]/g, '').trim();
+            if (!cleaned) return '70,00';
+            if (cleaned.includes(',') && cleaned.includes('.')) {
+                return cleaned;
+            }
+            if (cleaned.includes('.')) {
+                const parts = cleaned.split('.');
+                if (parts[parts.length - 1].length === 2) {
+                    const intPart = parts.slice(0, -1).join('');
+                    return `${intPart || '0'},${parts[parts.length - 1]}`;
+                }
+                return cleaned.replace(/\./g, '');
+            }
+            return cleaned;
+        }
+
+        function getFormattedMonthlyPrice() {
+            const cfg = getDemoConfig();
+            return `R$ ${normalizePlanPrice(cfg.planPrice)}/mês`;
+        }
+
+        function updatePlanPriceDisplays() {
+            const cfg = getDemoConfig();
+            const priceStr = normalizePlanPrice(cfg.planPrice);
+            const loginPriceEl = document.getElementById('login-plan-price-display');
+            if (loginPriceEl) {
+                loginPriceEl.innerHTML = `R$ ${escapeHtml(priceStr)}<span class="text-[11px] font-normal text-slate-400">/mês</span>`;
+            }
+            const monthlyOpt = document.querySelector('#form-user-days option[value="30"]');
+            if (monthlyOpt) {
+                monthlyOpt.textContent = `30 Dias (Mensal - R$ ${priceStr}/mês)`;
+            }
+        }
+
+        function getDemoConfig() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(DB_KEYS.DEMO_CONFIG));
+                if (saved) {
+                    return {
+                        planPrice: normalizePlanPrice(saved.planPrice),
+                        clientValue: saved.clientValue ?? 15,
+                        clientUnit: saved.clientUnit || 'minutes',
+                        resellerValue: saved.resellerValue ?? 15,
+                        resellerUnit: saved.resellerUnit || 'minutes'
+                    };
+                }
+            } catch (e) {}
+            return {
+                planPrice: '70,00',
+                clientValue: 15,
+                clientUnit: 'minutes',
+                resellerValue: 15,
+                resellerUnit: 'minutes'
+            };
+        }
+
+        function durationToMs(value, unit) {
+            const num = Math.max(0, Number(value) || 0);
+            if (unit === 'minutes') return num * 60 * 1000;
+            if (unit === 'hours') return num * 60 * 60 * 1000;
+            if (unit === 'days') return num * 24 * 60 * 60 * 1000;
+            return num * 60 * 1000;
+        }
+
+        function formatDurationLabel(value, unit) {
+            const num = Math.max(0, Number(value) || 0);
+            if (num === 0) return 'Desativado';
+            if (unit === 'minutes') return `${num} min`;
+            if (unit === 'hours') return `${num} ${num === 1 ? 'hora' : 'horas'}`;
+            if (unit === 'days') return `${num} ${num === 1 ? 'dia' : 'dias'}`;
+            return `${num} min`;
+        }
+
+        function updateLoginDemoLabels() {
+            const cfg = getDemoConfig();
+            const cLabel = document.getElementById('demo-client-duration-label');
+            const rLabel = document.getElementById('demo-reseller-duration-label');
+            if (cLabel) cLabel.textContent = formatDurationLabel(cfg.clientValue, cfg.clientUnit);
+            if (rLabel) rLabel.textContent = formatDurationLabel(cfg.resellerValue, cfg.resellerUnit);
+        }
+
+        function saveDemoConfig() {
+            const planPrice = normalizePlanPrice(document.getElementById('cfg-plan-price').value);
+            document.getElementById('cfg-plan-price').value = planPrice;
+
+            const clientValue = Math.max(0, parseInt(document.getElementById('cfg-demo-client-val').value, 10) || 0);
+            const clientUnit = document.getElementById('cfg-demo-client-unit').value;
+            const resellerValue = Math.max(0, parseInt(document.getElementById('cfg-demo-reseller-val').value, 10) || 0);
+            const resellerUnit = document.getElementById('cfg-demo-reseller-unit').value;
+
+            const newCfg = { planPrice, clientValue, clientUnit, resellerValue, resellerUnit };
+            localStorage.setItem(DB_KEYS.DEMO_CONFIG, JSON.stringify(newCfg));
+            syncDemoConfigToCloud(newCfg);
+            updateLoginDemoLabels();
+            updatePlanPriceDisplays();
+            showToast(`Plano (R$ ${planPrice}/mês) e tempo Demo atualizados!`, 'success');
+        }
+
+        function seedInitialData() {
+            if (!localStorage.getItem(DB_KEYS.USERS)) {
+                const seedUsers = [
+                    {
+                        id: 'usr_cliente_padrao',
+                        name: 'Carlos Manutenção & Serviços',
+                        phone: '5521988887777',
+                        login: 'cliente',
+                        pass: '1234',
+                        role: 'cliente',
+                        ownerId: 'admin',
+                        expiresAt: addDaysToToday(30),
+                        blocked: false,
+                        createdAt: new Date().toISOString()
+                    },
+                    {
+                        id: 'usr_revenda_padrao',
+                        name: 'Parceiro Revenda VR',
+                        phone: '5521977776666',
+                        login: 'revenda',
+                        pass: '1234',
+                        role: 'revenda',
+                        ownerId: 'admin',
+                        clientLimit: 100,
+                        expiresAt: addDaysToToday(365),
+                        blocked: false,
+                        createdAt: new Date().toISOString()
+                    }
+                ];
+                localStorage.setItem(DB_KEYS.USERS, JSON.stringify(seedUsers));
+            }
+
+            if (!localStorage.getItem(DB_KEYS.SEQ_COUNTER)) {
+                localStorage.setItem(DB_KEYS.SEQ_COUNTER, '1');
+            }
+
+            if (!localStorage.getItem(DB_KEYS.HISTORY_ALL)) {
+                localStorage.setItem(DB_KEYS.HISTORY_ALL, JSON.stringify([]));
+            }
+
+            if (!localStorage.getItem(DB_KEYS.COMPANY_PREFIX + 'usr_cliente_padrao')) {
+                localStorage.setItem(DB_KEYS.COMPANY_PREFIX + 'usr_cliente_padrao', JSON.stringify({
+                    name: 'Carlos Assistência & Serviços',
+                    doc: '12.345.678/0001-90',
+                    phone: '(21) 98888-7777',
+                    pix: '12345678000190',
+                    address: 'Av. Rio Branco, 150 - Centro - Rio de Janeiro/RJ',
+                    defaultNotes: 'Garantia de 90 dias sobre os serviços executados.',
+                    logo: ''
+                }));
+            }
+        }
+
+        function getAllUsers() {
+            try {
+                return JSON.parse(localStorage.getItem(DB_KEYS.USERS)) || [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveAllUsers(users, pushCloud = true) {
+            localStorage.setItem(DB_KEYS.USERS, JSON.stringify(users));
+            if (pushCloud) {
+                syncUsersToCloud(users);
+            }
+        }
+
+        function getAllDocumentsHistory() {
+            try {
+                return JSON.parse(localStorage.getItem(DB_KEYS.HISTORY_ALL)) || [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveAllDocumentsHistory(docs, pushCloud = true) {
+            localStorage.setItem(DB_KEYS.HISTORY_ALL, JSON.stringify(docs));
+            if (pushCloud) {
+                syncDocsToCloud(docs);
+            }
+        }
+
+        /* Firebase Realtime Database Sync */
+        function getSavedFirebaseConfig() {
+            try {
+                return JSON.parse(localStorage.getItem(DB_KEYS.FIREBASE_CONFIG));
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function populateFirebaseInputs() {
+            const cfg = getSavedFirebaseConfig();
+            if (!cfg) return;
+            document.getElementById('fb-apiKey').value = cfg.apiKey || '';
+            document.getElementById('fb-authDomain').value = cfg.authDomain || '';
+            document.getElementById('fb-databaseURL').value = cfg.databaseURL || '';
+            document.getElementById('fb-projectId').value = cfg.projectId || '';
+            document.getElementById('fb-appId').value = cfg.appId || '';
+        }
+
+        function updateCloudStatusBadges(connected = false) {
+            const loginBadge = document.getElementById('login-sync-badge');
+            const adminBadge = document.getElementById('admin-cloud-status-badge');
+            if (connected) {
+                if (loginBadge) {
+                    loginBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Nuvem Firebase`;
+                }
+                if (adminBadge) {
+                    adminBadge.textContent = 'Nuvem Firebase';
+                    adminBadge.className = 'text-[11px] px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-bold self-start sm:self-auto';
+                }
+            } else {
+                if (loginBadge) {
+                    loginBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-gold-400"></span> Modo Local`;
+                }
+                if (adminBadge) {
+                    adminBadge.textContent = 'Modo Local';
+                    adminBadge.className = 'text-[11px] px-3 py-1 rounded-full bg-obsidian border border-slate-700 text-amber-400 font-bold self-start sm:self-auto';
+                }
+            }
+        }
+
+        async function initFirebaseRealtimeSync(customCfg = null, silent = false) {
+            const cfg = customCfg || getSavedFirebaseConfig();
+            if (!cfg || !cfg.apiKey || !cfg.databaseURL || !cfg.projectId) {
+                updateCloudStatusBadges(false);
+                return false;
+            }
+
+            try {
+                if (!window.firebase || !window.firebase.database) {
+                    throw new Error('SDK Firebase não carregado.');
+                }
+
+                const appName = 'VR_GESTOR_APP_V3';
+                const existingApp = firebase.apps.find(a => a.name === appName);
+                const app = existingApp || firebase.initializeApp(cfg, appName);
+                firebaseDbInstance = app.database();
+
+                if (!firebaseListenersActive) {
+                    attachRealtimeListeners();
+                    firebaseListenersActive = true;
+                }
+
+                updateCloudStatusBadges(true);
+                if (!silent) {
+                    showToast('Conectado e sincronizado com o Firebase!', 'success');
+                }
+                return true;
+            } catch (err) {
+                console.warn('Firebase fallback to localStorage:', err);
+                firebaseDbInstance = null;
+                updateCloudStatusBadges(false);
+                if (!silent) {
+                    showToast('Falha ao conectar ao Firebase. Operando em Modo Local.', 'error');
+                }
+                return false;
+            }
+        }
+
+        function attachRealtimeListeners() {
+            if (!firebaseDbInstance) return;
+
+            firebaseDbInstance.ref('vr_gestor/users').on('value', (snap) => {
+                const cloudUsers = snap.val();
+                if (Array.isArray(cloudUsers)) {
+                    localStorage.setItem(DB_KEYS.USERS, JSON.stringify(cloudUsers));
+                    enforceActiveSessionRules(cloudUsers);
+                    if (currentSession && !document.getElementById('view-management').classList.contains('hidden')) {
+                        renderUsersManagementList();
+                    }
+                }
+            });
+
+            firebaseDbInstance.ref('vr_gestor/demoConfig').on('value', (snap) => {
+                const cfg = snap.val();
+                if (cfg) {
+                    localStorage.setItem(DB_KEYS.DEMO_CONFIG, JSON.stringify(cfg));
+                    updateLoginDemoLabels();
+                    updatePlanPriceDisplays();
+                    if (currentSession && currentSession.role === 'admin') {
+                        document.getElementById('cfg-plan-price').value = normalizePlanPrice(cfg.planPrice);
+                        document.getElementById('cfg-demo-client-val').value = cfg.clientValue ?? 15;
+                        document.getElementById('cfg-demo-client-unit').value = cfg.clientUnit || 'minutes';
+                        document.getElementById('cfg-demo-reseller-val').value = cfg.resellerValue ?? 15;
+                        document.getElementById('cfg-demo-reseller-unit').value = cfg.resellerUnit || 'minutes';
+                    }
+                }
+            });
+
+            firebaseDbInstance.ref('vr_gestor/documents').on('value', (snap) => {
+                const cloudDocs = snap.val();
+                if (Array.isArray(cloudDocs)) {
+                    localStorage.setItem(DB_KEYS.HISTORY_ALL, JSON.stringify(cloudDocs));
+                    if (currentSession) {
+                        if (!document.getElementById('view-history').classList.contains('hidden')) {
+                            renderHistoryList();
+                        }
+                        if (!document.getElementById('view-audit').classList.contains('hidden')) {
+                            renderGlobalAuditList();
+                        }
+                    }
+                }
+            });
+        }
+
+        function syncUsersToCloud(users) {
+            if (!firebaseDbInstance) return;
+            firebaseDbInstance.ref('vr_gestor/users').set(users).catch(() => {});
+        }
+
+        function syncDemoConfigToCloud(cfg) {
+            if (!firebaseDbInstance) return;
+            firebaseDbInstance.ref('vr_gestor/demoConfig').set(cfg).catch(() => {});
+        }
+
+        function syncDocsToCloud(docs) {
+            if (!firebaseDbInstance) return;
+            firebaseDbInstance.ref('vr_gestor/documents').set(docs).catch(() => {});
+        }
+
+        async function saveAndConnectFirebase() {
+            const cfg = {
+                apiKey: document.getElementById('fb-apiKey').value.trim(),
+                authDomain: document.getElementById('fb-authDomain').value.trim(),
+                databaseURL: document.getElementById('fb-databaseURL').value.trim(),
+                projectId: document.getElementById('fb-projectId').value.trim(),
+                appId: document.getElementById('fb-appId').value.trim()
+            };
+
+            if (!cfg.apiKey || !cfg.databaseURL || !cfg.projectId) {
+                showToast('Preencha apiKey, databaseURL e projectId.', 'error');
+                return;
+            }
+
+            localStorage.setItem(DB_KEYS.FIREBASE_CONFIG, JSON.stringify(cfg));
+            firebaseListenersActive = false;
+            await initFirebaseRealtimeSync(cfg, false);
+        }
+
+        function pushLocalStateToFirebase() {
+            if (!firebaseDbInstance) {
+                showToast('Conecte o Firebase primeiro antes de enviar os dados.', 'error');
+                return;
+            }
+            syncUsersToCloud(getAllUsers());
+            syncDemoConfigToCloud(getDemoConfig());
+            syncDocsToCloud(getAllDocumentsHistory());
+            showToast('Dados locais enviados para a nuvem Firebase!', 'success');
+        }
+
+        function disconnectFirebase() {
+            localStorage.removeItem(DB_KEYS.FIREBASE_CONFIG);
+            if (firebaseDbInstance) {
+                try { firebaseDbInstance.ref('vr_gestor').off(); } catch (e) {}
+            }
+            firebaseDbInstance = null;
+            firebaseListenersActive = false;
+            updateCloudStatusBadges(false);
+            showToast('Alterado para Modo Local.', 'info');
+        }
+
+        function enforceActiveSessionRules(usersList) {
+            if (!currentSession || currentSession.role === 'admin' || currentSession.isDemo) return;
+            const updatedUser = usersList.find(u => u.id === currentSession.user.id);
+            if (!updatedUser || updatedUser.blocked || isAccountExpired(updatedUser.expiresAt)) {
+                showToast('Seu acesso foi bloqueado ou expirou.', 'error');
+                logout();
+            } else {
+                currentSession.user = updatedUser;
+                localStorage.setItem(DB_KEYS.SESSION, JSON.stringify(currentSession));
+            }
+        }
+
+        /* ==========================================================================
+           3. LOGIN, DEMO COUNTDOWN & DISCREET ADMIN ACCESS
+           ========================================================================== */
+        let logoTapCounter = 0;
+        let logoTapTimer = null;
+
+        function handleSecretLogoTap() {
+            logoTapCounter++;
+            clearTimeout(logoTapTimer);
+            if (logoTapCounter >= 3) {
+                switchLoginMode('admin');
+                logoTapCounter = 0;
+            } else {
+                logoTapTimer = setTimeout(() => { logoTapCounter = 0; }, 1200);
+            }
+        }
+
+        function switchLoginMode(mode) {
+            const userForm = document.getElementById('user-login-form');
+            const adminForm = document.getElementById('admin-login-form');
+            const tabUser = document.getElementById('tab-user-login');
+            const tabAdmin = document.getElementById('tab-admin-login');
+            document.getElementById('account-status-alert').classList.add('hidden');
+
+            if (mode === 'admin') {
+                userForm.classList.add('hidden');
+                adminForm.classList.remove('hidden');
+                tabUser.classList.remove('bg-gold-500', 'text-obsidian');
+                tabUser.classList.add('text-slate-400');
+                tabAdmin.classList.add('bg-gold-500', 'text-obsidian');
+                tabAdmin.classList.remove('text-slate-400');
+                document.getElementById('admin-password-input').focus();
+            } else {
+                adminForm.classList.add('hidden');
+                userForm.classList.remove('hidden');
+                tabAdmin.classList.remove('bg-gold-500', 'text-obsidian');
+                tabAdmin.classList.add('text-slate-400');
+                tabUser.classList.add('bg-gold-500', 'text-obsidian');
+                tabUser.classList.remove('text-slate-400');
+            }
+        }
+
+        function togglePasswordVisibility(inputId, btn) {
+            const input = document.getElementById(inputId);
+            const icon = btn.querySelector('i');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.classList.replace('fa-eye', 'fa-eye-slash');
+            } else {
+                input.type = 'password';
+                icon.classList.replace('fa-eye-slash', 'fa-eye');
+            }
+        }
+
+        function handleAdminLogin(e) {
+            e.preventDefault();
+            const pwd = document.getElementById('admin-password-input').value.trim();
+            if (pwd === MASTER_ADMIN_KEY) {
+                document.getElementById('admin-password-input').value = '';
+                startSession({
+                    role: 'admin',
+                    isDemo: false,
+                    user: { id: 'admin', name: 'Administrador Master' }
+                });
+                showToast('Painel Admin Master liberado!', 'success');
+            } else {
+                showToast('Senha administrativa inválida.', 'error');
+            }
+        }
+
+        function handleUserLogin(e) {
+            e.preventDefault();
+            const username = document.getElementById('login-username').value.trim().toLowerCase();
+            const password = document.getElementById('login-password').value.trim();
+            document.getElementById('account-status-alert').classList.add('hidden');
+
+            const user = getAllUsers().find(u => u.login.toLowerCase() === username && u.pass === password);
+            if (!user) {
+                showToast('Login ou senha incorretos.', 'error');
+                return;
+            }
+
+            if (user.blocked) {
+                showAccountBlockAlert(
+                    'Conta Bloqueada',
+                    `Olá ${user.name}, seu acesso está bloqueado no momento. Fale com o suporte para regularizar.`,
+                    user.name
+                );
+                return;
+            }
+
+            if (isAccountExpired(user.expiresAt)) {
+                showAccountBlockAlert(
+                    'Validade Expirada',
+                    `Olá ${user.name}, sua licença venceu em ${formatDateBR(user.expiresAt)}. Renove agora por ${getFormattedMonthlyPrice()}.`,
+                    user.name
+                );
+                return;
+            }
+
+            startSession({
+                role: user.role,
+                isDemo: false,
+                user
+            });
+            showToast(`Bem-vindo ao VR GESTOR, ${user.name}!`, 'success');
+        }
+
+        function showAccountBlockAlert(title, message, name) {
+            const alertBox = document.getElementById('account-status-alert');
+            document.getElementById('status-alert-title').textContent = title;
+            document.getElementById('status-alert-msg').textContent = message;
+            const waText = encodeURIComponent(`Olá VR INFORMÁTICA! Gostaria de ativar/renovar meu acesso (${name}) no VR GESTOR (${getFormattedMonthlyPrice()}).`);
+            document.getElementById('status-whatsapp-link').href = `https://wa.me/${SUPPORT_WHATSAPP}?text=${waText}`;
+            alertBox.classList.remove('hidden');
+        }
+
+        function loginDemo(demoType) {
+            const cfg = getDemoConfig();
+            const isReseller = demoType === 'revenda';
+            const rawVal = isReseller ? cfg.resellerValue : cfg.clientValue;
+            const rawUnit = isReseller ? cfg.resellerUnit : cfg.clientUnit;
+            const durationMs = durationToMs(rawVal, rawUnit);
+
+            if (durationMs <= 0) {
+                showToast('O teste gratuito Demo está desativado no momento.', 'error');
+                showAccountBlockAlert(
+                    'Teste Demo Indisponível',
+                    `O acesso de demonstração está desativado. Contrate o plano profissional por ${getFormattedMonthlyPrice()}.`,
+                    isReseller ? 'Demo Revenda' : 'Demo Cliente'
+                );
+                return;
+            }
+
+            const demoEndsAt = Date.now() + durationMs;
+            const demoUser = isReseller
+                ? {
+                    id: 'demo_revenda_session',
+                    name: 'Demo Revenda VR',
+                    phone: '5521977776666',
+                    login: 'demo_revenda',
+                    role: 'revenda',
+                    clientLimit: 25,
+                    expiresAt: addDaysToToday(7),
+                    blocked: false
+                }
+                : {
+                    id: 'demo_cliente_session',
+                    name: 'Demo Cliente Profissional',
+                    phone: '5521988887777',
+                    login: 'demo_cliente',
+                    role: 'cliente',
+                    expiresAt: addDaysToToday(7),
+                    blocked: false
+                };
+
+            startSession({
+                role: demoUser.role,
+                isDemo: true,
+                demoEndsAt,
+                user: demoUser
+            });
+            showToast(`Sessão ${isReseller ? 'Demo Revenda' : 'Demo Cliente'} iniciada!`, 'info');
+        }
+
+        function startSession(sessionObj) {
+            currentSession = sessionObj;
+            localStorage.setItem(DB_KEYS.SESSION, JSON.stringify(sessionObj));
+
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-screen').classList.remove('hidden');
+
+            setupRoleNavigation();
+            loadCompanyProfile();
+            initGeneratorDefaults();
+            startDemoCountdownWatcher();
+        }
+
+        function logout() {
+            clearInterval(demoCountdownInterval);
+            demoCountdownInterval = null;
+            currentSession = null;
+            localStorage.removeItem(DB_KEYS.SESSION);
+            document.getElementById('demo-countdown-pill').classList.add('hidden');
+            document.getElementById('app-screen').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+            switchLoginMode('user');
+        }
+
+        function checkSavedSession() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(DB_KEYS.SESSION));
+                if (!saved) return;
+
+                if (saved.isDemo) {
+                    if (!saved.demoEndsAt || Date.now() >= saved.demoEndsAt) {
+                        localStorage.removeItem(DB_KEYS.SESSION);
+                        return;
+                    }
+                    startSession(saved);
+                    return;
+                }
+
+                if (saved.role === 'admin') {
+                    startSession(saved);
+                    return;
+                }
+
+                if (saved.user) {
+                    const fresh = getAllUsers().find(u => u.id === saved.user.id);
+                    if (fresh && !fresh.blocked && !isAccountExpired(fresh.expiresAt)) {
+                        startSession({ role: fresh.role, isDemo: false, user: fresh });
+                    } else {
+                        localStorage.removeItem(DB_KEYS.SESSION);
+                    }
+                }
+            } catch (e) {
+                localStorage.removeItem(DB_KEYS.SESSION);
+            }
+        }
+
+        function startDemoCountdownWatcher() {
+            clearInterval(demoCountdownInterval);
+            const pill = document.getElementById('demo-countdown-pill');
+            const valEl = document.getElementById('demo-countdown-value');
+
+            if (!currentSession || !currentSession.isDemo || !currentSession.demoEndsAt) {
+                pill.classList.add('hidden');
+                return;
+            }
+
+            pill.classList.remove('hidden');
+            pill.classList.add('flex');
+
+            const tick = () => {
+                if (!currentSession || !currentSession.isDemo) {
+                    clearInterval(demoCountdownInterval);
+                    return;
+                }
+                const remainingMs = currentSession.demoEndsAt - Date.now();
+                if (remainingMs <= 0) {
+                    clearInterval(demoCountdownInterval);
+                    handleDemoTrialExpired();
+                    return;
+                }
+                valEl.textContent = formatCountdown(remainingMs);
+            };
+
+            tick();
+            demoCountdownInterval = setInterval(tick, 1000);
+        }
+
+        function handleDemoTrialExpired() {
+            const roleName = currentSession?.role === 'revenda' ? 'Revenda' : 'Cliente';
+            logout();
+            const modalPriceEl = document.getElementById('demo-expired-price-display');
+            if (modalPriceEl) {
+                modalPriceEl.innerHTML = `${escapeHtml(getFormattedMonthlyPrice().replace('/mês', ''))}<span class="text-xs font-normal text-slate-400">/mês</span>`;
+            }
+            const waText = encodeURIComponent(`Olá VR INFORMÁTICA! Testei o VR GESTOR (${roleName}) e quero assinar o plano profissional de ${getFormattedMonthlyPrice()}.`);
+            document.getElementById('demo-expired-wa-btn').href = `https://wa.me/${SUPPORT_WHATSAPP}?text=${waText}`;
+            const modal = document.getElementById('demo-expired-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeDemoExpiredModal() {
+            const modal = document.getElementById('demo-expired-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function formatCountdown(ms) {
+            const totalSec = Math.max(0, Math.floor(ms / 1000));
+            const days = Math.floor(totalSec / 86400);
+            const hours = Math.floor((totalSec % 86400) / 3600);
+            const mins = Math.floor((totalSec % 3600) / 60);
+            const secs = totalSec % 60;
+
+            const pad = (n) => String(n).padStart(2, '0');
+            if (days > 0) return `${days}d ${pad(hours)}:${pad(mins)}:${pad(secs)}`;
+            if (hours > 0) return `${pad(hours)}:${pad(mins)}:${pad(secs)}`;
+            return `${pad(mins)}:${pad(secs)}`;
+        }
+
+        function isAccountExpired(expiresAt) {
+            if (!expiresAt) return true;
+            const today = new Date().toISOString().split('T')[0];
+            return expiresAt < today;
+        }
+
+        function getDaysRemaining(expiresAt) {
+            const today = new Date(new Date().toISOString().split('T')[0] + 'T00:00:00');
+            const exp = new Date(expiresAt + 'T00:00:00');
+            return Math.ceil((exp - today) / (1000 * 60 * 60 * 24));
+        }
+
+        /* ==========================================================================
+           4. NAVIGATION & ROLE PANELS
+           ========================================================================== */
+        function setupRoleNavigation() {
+            const role = currentSession.role;
+            const user = currentSession.user;
+            const badge = document.getElementById('header-role-badge');
+            const info = document.getElementById('header-user-info');
+            const nav = document.getElementById('main-nav-tabs');
+
+            if (role === 'admin') {
+                badge.textContent = 'ADMIN MASTER';
+                badge.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-gold-500 text-obsidian';
+                info.textContent = 'Controle Geral • Clientes, Revendas & Auditoria';
+
+                nav.innerHTML = `
+                    <button type="button" onclick="switchTab('management')" data-tab="management" class="nav-tab-btn px-4 py-3.5 text-xs sm:text-sm font-extrabold border-b-2 border-gold-500 text-gold-400 flex items-center gap-2">
+                        <i class="fa-solid fa-users-gear"></i> Painel Admin
+                    </button>
+                    <button type="button" onclick="switchTab('audit')" data-tab="audit" class="nav-tab-btn px-4 py-3.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-clipboard-list"></i> Auditoria Global
+                    </button>
+                    <button type="button" onclick="switchTab('generator')" data-tab="generator" class="nav-tab-btn px-4 py-3.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-file-pdf"></i> Gerador PDF
+                    </button>
+                    <button type="button" onclick="switchTab('company')" data-tab="company" class="nav-tab-btn px-4 py-3.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-building"></i> Minha Empresa
+                    </button>
+                `;
+                switchTab('management');
+            } else if (role === 'revenda') {
+                badge.textContent = currentSession.isDemo ? 'DEMO REVENDA' : 'REVENDA';
+                badge.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300';
+                info.textContent = `${user.name} • Vence em ${getDaysRemaining(user.expiresAt)}d`;
+
+                nav.innerHTML = `
+                    <button type="button" onclick="switchTab('management')" data-tab="management" class="nav-tab-btn px-4 py-3.5 text-xs sm:text-sm font-extrabold border-b-2 border-gold-500 text-gold-400 flex items-center gap-2">
+                        <i class="fa-solid fa-users"></i> Painel de Revenda
+                    </button>
+                    <button type="button" onclick="switchTab('generator')" data-tab="generator" class="nav-tab-btn px-4 py-3.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-file-circle-plus"></i> Gerador PDF
+                    </button>
+                    <button type="button" onclick="switchTab('company')" data-tab="company" class="nav-tab-btn px-4 py-3.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-building"></i> Minha Empresa
+                    </button>
+                    <button type="button" onclick="switchTab('history')" data-tab="history" class="nav-tab-btn px-4 py-3.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-clock-rotate-left"></i> Histórico
+                    </button>
+                `;
+                switchTab('management');
+            } else {
+                badge.textContent = currentSession.isDemo ? 'DEMO CLIENTE' : 'CLIENTE';
+                badge.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-gold-500/20 text-gold-400';
+                info.textContent = `${user.name} • ${getDaysRemaining(user.expiresAt)} dias restantes`;
+
+                nav.innerHTML = `
+                    <button type="button" onclick="switchTab('generator')" data-tab="generator" class="nav-tab-btn px-4 py-3.5 text-xs sm:text-sm font-extrabold border-b-2 border-gold-500 text-gold-400 flex items-center gap-2">
+                        <i class="fa-solid fa-file-circle-plus"></i> Novo Documento
+                    </button>
+                    <button type="button" onclick="switchTab('company')" data-tab="company" class="nav-tab-btn px-4 py-3.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-building"></i> Meus Dados &amp; Logo
+                    </button>
+                    <button type="button" onclick="switchTab('history')" data-tab="history" class="nav-tab-btn px-4 py-3.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-clock-rotate-left"></i> Histórico
+                    </button>
+                `;
+                switchTab('generator');
+            }
+        }
+
+        function switchTab(tabName) {
+            ['generator', 'company', 'history', 'management', 'audit'].forEach(sec => {
+                const el = document.getElementById('view-' + sec);
+                if (el) el.classList.add('hidden');
+            });
+
+            const activeEl = document.getElementById('view-' + tabName);
+            if (activeEl) activeEl.classList.remove('hidden');
+
+            document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+                if (btn.dataset.tab === tabName) {
+                    btn.classList.add('border-gold-500', 'text-gold-400', 'font-extrabold');
+                    btn.classList.remove('border-transparent', 'text-slate-400', 'font-semibold');
+                } else {
+                    btn.classList.remove('border-gold-500', 'text-gold-400', 'font-extrabold');
+                    btn.classList.add('border-transparent', 'text-slate-400', 'font-semibold');
+                }
+            });
+
+            if (tabName === 'generator') {
+                setTimeout(resizeSignatureCanvases, 40);
+            } else if (tabName === 'history') {
+                renderHistoryList();
+            } else if (tabName === 'management') {
+                renderUsersManagementList();
+            } else if (tabName === 'audit') {
+                renderGlobalAuditList();
+            }
+        }
+
+        /* ==========================================================================
+           5. COMPANY PROFILE & COMPRESSED BASE64 LOGO UPLOAD (ZERO CORS ISSUES)
+           ========================================================================== */
+        function getCompanyStorageKey() {
+            return DB_KEYS.COMPANY_PREFIX + (currentSession?.user?.id || 'admin');
+        }
+
+        function loadCompanyProfile() {
+            const saved = localStorage.getItem(getCompanyStorageKey());
+            if (saved) {
+                companyProfile = JSON.parse(saved);
+            } else {
+                companyProfile = {
+                    name: currentSession?.user?.name || 'VR GESTOR',
+                    doc: '',
+                    phone: currentSession?.user?.phone || '',
+                    pix: '',
+                    address: '',
+                    defaultNotes: 'Garantia de 90 dias conforme o serviço prestado.',
+                    logo: ''
+                };
+            }
+
+            document.getElementById('comp-name').value = companyProfile.name || '';
+            document.getElementById('comp-doc').value = companyProfile.doc || '';
+            document.getElementById('comp-phone').value = companyProfile.phone || '';
+            document.getElementById('comp-pix').value = companyProfile.pix || '';
+            document.getElementById('comp-address').value = companyProfile.address || '';
+            document.getElementById('comp-default-notes').value = companyProfile.defaultNotes || '';
+            refreshLogoUI();
+        }
+
+        function handleLogoUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    const maxSize = 260;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxSize || h > maxSize) {
+                        if (w > h) {
+                            h = Math.round((h * maxSize) / w);
+                            w = maxSize;
+                        } else {
+                            w = Math.round((w * maxSize) / h);
+                            h = maxSize;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.fillRect(0, 0, w, h);
+                    ctx.drawImage(img, 0, 0, w, h);
+                    companyProfile.logo = canvas.toDataURL('image/jpeg', 0.92);
+                    refreshLogoUI();
+                    showToast('Logo carregada! Clique em "Salvar Dados da Empresa".', 'info');
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removeCompanyLogo() {
+            companyProfile.logo = '';
+            document.getElementById('company-logo-input').value = '';
+            refreshLogoUI();
+        }
+
+        function refreshLogoUI() {
+            const img = document.getElementById('company-logo-img');
+            const placeholder = document.getElementById('company-logo-placeholder');
+            if (companyProfile.logo) {
+                img.src = companyProfile.logo;
+                img.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+            } else {
+                img.src = '';
+                img.classList.add('hidden');
+                placeholder.classList.remove('hidden');
+            }
+        }
+
+        function saveCompanyProfile(e) {
+            e.preventDefault();
+            companyProfile.name = document.getElementById('comp-name').value.trim();
+            companyProfile.doc = document.getElementById('comp-doc').value.trim();
+            companyProfile.phone = document.getElementById('comp-phone').value.trim();
+            companyProfile.pix = document.getElementById('comp-pix').value.trim();
+            companyProfile.address = document.getElementById('comp-address').value.trim();
+            companyProfile.defaultNotes = document.getElementById('comp-default-notes').value.trim();
+            localStorage.setItem(getCompanyStorageKey(), JSON.stringify(companyProfile));
+            showToast('Dados da empresa salvos!', 'success');
+        }
+
+        /* ==========================================================================
+           6. SEQUENTIAL NUMBERING, ITEMS, SIGNATURES & BULLETPROOF A4 PDF
+           ========================================================================== */
+        function peekNextSequentialNumber() {
+            const currentSeq = parseInt(localStorage.getItem(DB_KEYS.SEQ_COUNTER) || '1', 10) || 1;
+            return String(currentSeq).padStart(4, '0');
+        }
+
+        function consumeNextSequentialNumber() {
+            const currentSeq = parseInt(localStorage.getItem(DB_KEYS.SEQ_COUNTER) || '1', 10) || 1;
+            const formatted = String(currentSeq).padStart(4, '0');
+            localStorage.setItem(DB_KEYS.SEQ_COUNTER, String(currentSeq + 1));
+            return formatted;
+        }
+
+        function initGeneratorDefaults() {
+            document.getElementById('doc-number').value = peekNextSequentialNumber();
+            document.getElementById('doc-date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('doc-due-date').value = addDaysToToday(15);
+            document.getElementById('doc-discount').value = '0';
+            document.getElementById('doc-notes').value = companyProfile.defaultNotes || '';
+
+            docItems = [
+                { id: Date.now(), desc: 'Serviço técnico / atendimento especializado', qty: 1, price: 180.00 }
+            ];
+            renderDocItems();
+            initSignaturePads();
+        }
+
+        function selectDocType(type) {
+            selectedDocType = type;
+            document.querySelectorAll('.doc-type-btn').forEach(btn => {
+                if (btn.dataset.doctype === type) {
+                    btn.classList.add('border-2', 'border-gold-500', 'bg-gold-500/15', 'text-white', 'font-bold');
+                    btn.classList.remove('border', 'border-slate-700', 'bg-obsidian', 'text-slate-300', 'font-semibold');
+                } else {
+                    btn.classList.remove('border-2', 'border-gold-500', 'bg-gold-500/15', 'text-white', 'font-bold');
+                    btn.classList.add('border', 'border-slate-700', 'bg-obsidian', 'text-slate-300', 'font-semibold');
+                }
+            });
+
+            const notesEl = document.getElementById('doc-notes');
+            if (type === 'CONTRATO DE PRESTAÇÃO DE SERVIÇOS') {
+                notesEl.value = 'CLÁUSULA 1ª: O contratado executará os serviços descritos conforme prazo e condições acordadas.\nCLÁUSULA 2ª: O pagamento será realizado na forma pactuada neste documento.\nCLÁUSULA 3ª: Garantia conforme prazo descrito acima, exceto mau uso.';
+            } else if (type === 'RECIBO DE PAGAMENTO') {
+                notesEl.value = 'Recebi o valor total discriminado neste recibo, referente aos serviços/produtos prestados, dando plena quitação.';
+            } else if (type === 'ORDEM DE SERVIÇO') {
+                notesEl.value = 'Serviço/equipamento registrado para execução e vistoria técnica conforme especificações deste documento.';
+            } else {
+                notesEl.value = companyProfile.defaultNotes || 'Orçamento válido até a data informada. Aprovação sujeita à confirmação.';
+            }
+        }
+
+        function addDocItem() {
+            docItems.push({
+                id: Date.now() + Math.random(),
+                desc: '',
+                qty: 1,
+                price: 0
+            });
+            renderDocItems();
+        }
+
+        function removeDocItem(id) {
+            if (docItems.length <= 1) {
+                showToast('Adicione ao menos 1 item ao documento.', 'info');
+                return;
+            }
+            docItems = docItems.filter(i => i.id !== id);
+            renderDocItems();
+        }
+
+        function updateDocItem(id, field, value) {
+            const item = docItems.find(i => i.id === id);
+            if (!item) return;
+            if (field === 'desc') item.desc = value;
+            if (field === 'qty') item.qty = parseFloat(value) || 0;
+            if (field === 'price') item.price = parseFloat(value) || 0;
+            recalculateTotals();
+        }
+
+        function renderDocItems() {
+            const container = document.getElementById('doc-items-container');
+            container.innerHTML = docItems.map((item, index) => `
+                <div class="bg-obsidian border border-slate-700/80 rounded-xl p-3 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold text-gold-400">Item #${index + 1}</span>
+                        <button type="button" onclick="removeDocItem(${item.id})" class="text-xs text-red-400 hover:text-red-300 px-2 py-1 rounded-lg bg-red-500/10">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </div>
+                    <input type="text" value="${escapeHtml(item.desc)}" oninput="updateDocItem(${item.id}, 'desc', this.value)" placeholder="Descrição do serviço ou produto..."
+                        class="w-full px-3 py-2 bg-navy-800 border border-slate-700 rounded-lg text-sm text-white focus:border-gold-500 focus:outline-none">
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[10px] text-slate-400 mb-0.5">Quantidade</label>
+                            <input type="number" value="${item.qty}" min="0.1" step="0.1" oninput="updateDocItem(${item.id}, 'qty', this.value)"
+                                class="w-full px-3 py-2 bg-navy-800 border border-slate-700 rounded-lg text-sm text-white focus:border-gold-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-slate-400 mb-0.5">Valor Unitário (R$)</label>
+                            <input type="number" value="${item.price}" min="0" step="0.01" oninput="updateDocItem(${item.id}, 'price', this.value)"
+                                class="w-full px-3 py-2 bg-navy-800 border border-slate-700 rounded-lg text-sm text-white focus:border-gold-500 focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+            recalculateTotals();
+        }
+
+        function recalculateTotals() {
+            const subtotal = docItems.reduce((acc, item) => acc + ((Number(item.qty) || 0) * (Number(item.price) || 0)), 0);
+            const discount = Math.max(0, parseFloat(document.getElementById('doc-discount').value) || 0);
+            const total = Math.max(0, subtotal - discount);
+
+            document.getElementById('display-subtotal').textContent = formatCurrency(subtotal);
+            document.getElementById('display-total').textContent = formatCurrency(total);
+            return { subtotal, discount, total };
+        }
+
+        /* Digital Signature Canvas (Touch + Mouse) */
+        function initSignaturePads() {
+            bindSignaturePad('provider', 'sig-provider');
+            bindSignaturePad('client', 'sig-client');
+            resizeSignatureCanvases();
+        }
+
+        function bindSignaturePad(key, canvasId) {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            sigPads[key].canvas = canvas;
+            sigPads[key].ctx = ctx;
+
+            const pointFromEvent = (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const cx = e.touches && e.touches.length ? e.touches[0].clientX : e.clientX;
+                const cy = e.touches && e.touches.length ? e.touches[0].clientY : e.clientY;
+                return { x: cx - rect.left, y: cy - rect.top };
+            };
+
+            const start = (e) => {
+                e.preventDefault();
+                sigPads[key].drawing = true;
+                sigPads[key].hasStrokes = true;
+                const pt = pointFromEvent(e);
+                ctx.beginPath();
+                ctx.moveTo(pt.x, pt.y);
+            };
+
+            const move = (e) => {
+                if (!sigPads[key].drawing) return;
+                e.preventDefault();
+                const pt = pointFromEvent(e);
+                ctx.lineWidth = 2.6;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.strokeStyle = '#111827';
+                ctx.lineTo(pt.x, pt.y);
+                ctx.stroke();
+            };
+
+            const stop = () => {
+                sigPads[key].drawing = false;
+            };
+
+            canvas.onmousedown = start;
+            canvas.onmousemove = move;
+            window.addEventListener('mouseup', stop);
+
+            canvas.ontouchstart = start;
+            canvas.ontouchmove = move;
+            canvas.ontouchend = stop;
+        }
+
+        function resizeSignatureCanvases() {
+            ['provider', 'client'].forEach(key => {
+                const pad = sigPads[key];
+                if (!pad.canvas) return;
+                const rect = pad.canvas.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                    pad.canvas.width = rect.width;
+                    pad.canvas.height = rect.height;
+                    pad.hasStrokes = false;
+                }
+            });
+        }
+
+        function clearSignature(key) {
+            const pad = sigPads[key];
+            if (pad && pad.canvas && pad.ctx) {
+                pad.ctx.clearRect(0, 0, pad.canvas.width, pad.canvas.height);
+                pad.hasStrokes = false;
+            }
+        }
+
+        function buildDocumentPayload(forceNumber = null) {
+            const totals = recalculateTotals();
+            const rawNum = forceNumber || document.getElementById('doc-number').value.trim() || peekNextSequentialNumber();
+            const cleanNum = /^\d+$/.test(rawNum) ? rawNum.padStart(4, '0') : rawNum;
+
+            // Convert signature canvas to PNG DataURL ONLY if strokes were drawn
+            const providerSigPng = (sigPads.provider.hasStrokes && sigPads.provider.canvas)
+                ? sigPads.provider.canvas.toDataURL('image/png')
+                : '';
+            const clientSigPng = (sigPads.client.hasStrokes && sigPads.client.canvas)
+                ? sigPads.client.canvas.toDataURL('image/png')
+                : '';
+
+            return {
+                id: 'doc_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                ownerId: currentSession?.user?.id || 'admin',
+                ownerName: companyProfile.name || currentSession?.user?.name || 'VR GESTOR',
+                ownerLogin: currentSession?.user?.login || 'admin',
+                type: selectedDocType,
+                number: cleanNum,
+                date: document.getElementById('doc-date').value || new Date().toISOString().split('T')[0],
+                dueDate: document.getElementById('doc-due-date').value || '',
+                createdAt: new Date().toISOString(),
+                clientName: document.getElementById('client-name').value.trim() || 'Cliente Final',
+                clientDoc: document.getElementById('client-doc').value.trim(),
+                clientPhone: document.getElementById('client-phone').value.trim(),
+                clientAddress: document.getElementById('client-address').value.trim(),
+                items: JSON.parse(JSON.stringify(docItems)),
+                subtotal: totals.subtotal,
+                discount: totals.discount,
+                total: totals.total,
+                payment: document.getElementById('doc-payment').value,
+                warranty: document.getElementById('doc-warranty').value.trim(),
+                notes: document.getElementById('doc-notes').value.trim(),
+                providerSig: providerSigPng,
+                clientSig: clientSigPng,
+                company: { ...companyProfile }
+            };
+        }
+
+        function buildA4DocumentHTML(docData) {
+            const comp = docData.company || {};
+            const logoHtml = comp.logo
+                ? `<img src="${comp.logo}" alt="Logo" style="max-height: 74px; max-width: 155px; object-fit: contain; display: block;" />`
+                : `<div style="width: 60px; height: 60px; border-radius: 12px; background-color: #090E1A; border: 2px solid #D4AF37; color: #D4AF37; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 22px;">${escapeHtml((comp.name || 'VR').substring(0, 2).toUpperCase())}</div>`;
+
+            const rowsHtml = (docData.items || []).map((item, idx) => `
+                <tr style="border-bottom: 1px solid #CBD5E1; background-color: ${idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC'};">
+                    <td style="padding: 10px 8px; font-size: 12px; color: #475569;">${idx + 1}</td>
+                    <td style="padding: 10px 8px; font-size: 12px; font-weight: 600; color: #111827;">${escapeHtml(item.desc || 'Serviço / Item')}</td>
+                    <td style="padding: 10px 8px; font-size: 12px; text-align: center; color: #111827;">${item.qty}</td>
+                    <td style="padding: 10px 8px; font-size: 12px; text-align: right; color: #111827;">${formatCurrency(item.price)}</td>
+                    <td style="padding: 10px 8px; font-size: 12px; font-weight: 700; text-align: right; color: #111827;">${formatCurrency((Number(item.qty) || 0) * (Number(item.price) || 0))}</td>
+                </tr>
+            `).join('');
+
+            return `
+                <!-- Top Gold Accent Bar -->
+                <div style="height: 6px; background-color: #D4AF37; border-radius: 4px; margin-bottom: 18px;"></div>
+
+                <!-- Header -->
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111827; padding-bottom: 16px; margin-bottom: 18px;">
+                    <div style="display: flex; align-items: center; gap: 14px; max-width: 62%;">
+                        ${logoHtml}
+                        <div>
+                            <h1 style="margin: 0; font-size: 19px; font-weight: 800; color: #111827;">${escapeHtml(comp.name || 'VR GESTOR')}</h1>
+                            ${comp.doc ? `<p style="margin: 3px 0 0; font-size: 11px; color: #1F2937;">CPF/CNPJ: <strong>${escapeHtml(comp.doc)}</strong></p>` : ''}
+                            ${comp.phone ? `<p style="margin: 2px 0 0; font-size: 11px; color: #1F2937;">WhatsApp/Tel: <strong>${escapeHtml(comp.phone)}</strong></p>` : ''}
+                            ${comp.address ? `<p style="margin: 2px 0 0; font-size: 11px; color: #374151;">${escapeHtml(comp.address)}</p>` : ''}
+                        </div>
+                    </div>
+
+                    <div style="text-align: right; background-color: #F8FAFC; border: 1.5px solid #D4AF37; padding: 12px 15px; border-radius: 10px; min-width: 195px;">
+                        <span style="display: inline-block; background-color: #090E1A; color: #D4AF37; font-size: 10px; font-weight: 800; padding: 4px 10px; border-radius: 6px; letter-spacing: 0.4px;">${escapeHtml(docData.type)}</span>
+                        <p style="margin: 8px 0 0; font-size: 15px; font-weight: 800; color: #111827;">Nº #${escapeHtml(docData.number)}</p>
+                        <p style="margin: 2px 0 0; font-size: 11px; color: #1F2937;">Emissão: <strong>${formatDateBR(docData.date)}</strong></p>
+                        ${docData.dueDate ? `<p style="margin: 2px 0 0; font-size: 11px; color: #1F2937;">Validade/Entrega: <strong>${formatDateBR(docData.dueDate)}</strong></p>` : ''}
+                    </div>
+                </div>
+
+                <!-- Client Box -->
+                <div style="background-color: #F8FAFC; border: 1px solid #CBD5E1; border-left: 4px solid #D4AF37; border-radius: 10px; padding: 14px 16px; margin-bottom: 18px;">
+                    <p style="margin: 0 0 8px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.7px; color: #111827;">Dados do Cliente</p>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; font-size: 12px; color: #111827;">
+                        <div><span style="color: #475569;">Nome:</span> <strong>${escapeHtml(docData.clientName)}</strong></div>
+                        ${docData.clientDoc ? `<div><span style="color: #475569;">CPF/CNPJ:</span> <strong>${escapeHtml(docData.clientDoc)}</strong></div>` : '<div></div>'}
+                        ${docData.clientPhone ? `<div><span style="color: #475569;">WhatsApp:</span> <strong>${escapeHtml(docData.clientPhone)}</strong></div>` : ''}
+                        ${docData.clientAddress ? `<div><span style="color: #475569;">Endereço:</span> <strong>${escapeHtml(docData.clientAddress)}</strong></div>` : ''}
+                    </div>
+                </div>
+
+                <!-- Items Table -->
+                <table style="width: 100%; border-collapse: collapse; margin-bottom: 18px;">
+                    <thead>
+                        <tr style="background-color: #090E1A; color: #FFFFFF;">
+                            <th style="padding: 10px 8px; font-size: 11px; text-align: left; width: 38px;">#</th>
+                            <th style="padding: 10px 8px; font-size: 11px; text-align: left;">Descrição</th>
+                            <th style="padding: 10px 8px; font-size: 11px; text-align: center; width: 65px;">Qtd.</th>
+                            <th style="padding: 10px 8px; font-size: 11px; text-align: right; width: 105px;">Unitário</th>
+                            <th style="padding: 10px 8px; font-size: 11px; text-align: right; width: 115px; color: #D4AF37;">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rowsHtml}
+                    </tbody>
+                </table>
+
+                <!-- Totals & Payment -->
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; margin-bottom: 20px;">
+                    <div style="flex: 1; background-color: #FFFBEB; border: 1px solid #F59E0B; border-radius: 10px; padding: 12px 14px; font-size: 11px; color: #111827;">
+                        <p style="margin: 0 0 4px; font-weight: 800; color: #111827;">Condições e Pagamento</p>
+                        <p style="margin: 2px 0;">&bull; <strong>Forma de Pagamento:</strong> ${escapeHtml(docData.payment)}</p>
+                        ${docData.warranty ? `<p style="margin: 2px 0;">&bull; <strong>Prazo / Garantia:</strong> ${escapeHtml(docData.warranty)}</p>` : ''}
+                        ${comp.pix ? `<p style="margin: 6px 0 0; font-size: 12px; font-weight: 800; color: #111827;">Chave PIX: <span style="color: #92400E;">${escapeHtml(comp.pix)}</span></p>` : ''}
+                    </div>
+
+                    <div style="width: 235px; background-color: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 10px; padding: 12px 16px;">
+                        <div style="display: flex; justify-content: space-between; font-size: 12px; color: #374151; margin-bottom: 6px;">
+                            <span>Subtotal:</span>
+                            <span>${formatCurrency(docData.subtotal)}</span>
+                        </div>
+                        ${docData.discount > 0 ? `
+                        <div style="display: flex; justify-content: space-between; font-size: 12px; color: #DC2626; margin-bottom: 6px;">
+                            <span>Desconto:</span>
+                            <span>- ${formatCurrency(docData.discount)}</span>
+                        </div>` : ''}
+                        <div style="display: flex; justify-content: space-between; font-size: 16px; font-weight: 900; color: #111827; border-top: 2px solid #D4AF37; padding-top: 8px; margin-top: 4px;">
+                            <span>TOTAL:</span>
+                            <span>${formatCurrency(docData.total)}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Notes / Clauses -->
+                ${docData.notes ? `
+                <div style="border: 1px solid #CBD5E1; border-radius: 10px; padding: 12px 16px; margin-bottom: 28px; background-color: #FFFFFF;">
+                    <p style="margin: 0 0 5px; font-size: 11px; font-weight: 800; text-transform: uppercase; color: #111827;">Observações / Cláusulas</p>
+                    <p style="margin: 0; font-size: 11px; line-height: 1.55; color: #1F2937; white-space: pre-line;">${escapeHtml(docData.notes)}</p>
+                </div>` : ''}
+
+                <!-- Digital Signatures (Rendered as crisp PNG <img> elements) -->
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-top: 34px;">
+                    <div style="text-align: center;">
+                        <div style="height: 64px; display: flex; align-items: flex-end; justify-content: center; margin-bottom: 4px;">
+                            ${docData.providerSig ? `<img src="${docData.providerSig}" alt="Assinatura Prestador" style="max-height: 62px; max-width: 215px; display: block;" />` : ''}
+                        </div>
+                        <div style="border-top: 1.5px solid #111827; padding-top: 6px;">
+                            <p style="margin: 0; font-size: 12px; font-weight: 700; color: #111827;">${escapeHtml(comp.name || 'Prestador de Serviços')}</p>
+                            <p style="margin: 2px 0 0; font-size: 10px; color: #475569;">Assinatura do Responsável</p>
+                        </div>
+                    </div>
+
+                    <div style="text-align: center;">
+                        <div style="height: 64px; display: flex; align-items: flex-end; justify-content: center; margin-bottom: 4px;">
+                            ${docData.clientSig ? `<img src="${docData.clientSig}" alt="Assinatura Cliente" style="max-height: 62px; max-width: 215px; display: block;" />` : ''}
+                        </div>
+                        <div style="border-top: 1.5px solid #111827; padding-top: 6px;">
+                            <p style="margin: 0; font-size: 12px; font-weight: 700; color: #111827;">${escapeHtml(docData.clientName)}</p>
+                            <p style="margin: 2px 0 0; font-size: 10px; color: #475569;">Assinatura do Cliente</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sheet Footer -->
+                <div style="position: absolute; bottom: 20px; left: 40px; right: 40px; border-top: 1px solid #CBD5E1; padding-top: 8px; display: flex; justify-content: space-between; font-size: 10px; color: #475569;">
+                    <span>Documento #${escapeHtml(docData.number)} &bull; ${formatDateBR(docData.date)}</span>
+                    <span>VR GESTOR &bull; VR INFORMÁTICA</span>
+                </div>
+            `;
+        }
+
+        function openPdfPreviewModal() {
+            const payload = buildDocumentPayload();
+            document.getElementById('a4-preview-sheet').innerHTML = buildA4DocumentHTML(payload);
+            const modal = document.getElementById('pdf-preview-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closePdfPreviewModal() {
+            const modal = document.getElementById('pdf-preview-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function triggerNativePrintPDF() {
+            const payload = buildDocumentPayload();
+            const overlay = document.getElementById('pdf-capture-overlay');
+            const target = document.getElementById('pdf-capture-target');
+            target.innerHTML = buildA4DocumentHTML(payload);
+            overlay.style.display = 'block';
+            window.scrollTo(0, 0);
+
+            setTimeout(() => {
+                window.print();
+                overlay.style.display = 'none';
+            }, 250);
+        }
+
+        async function generateAndDownloadPDF(shareWhatsApp = false, existingDoc = null) {
+            let payload = existingDoc;
+            if (!payload) {
+                const usedSeq = consumeNextSequentialNumber();
+                payload = buildDocumentPayload(usedSeq);
+                saveDocumentRecord(payload);
+                document.getElementById('doc-number').value = peekNextSequentialNumber();
+            }
+
+            // Render inside the visible full-contrast white overlay so html2canvas never captures a blank sheet
+            const overlay = document.getElementById('pdf-capture-overlay');
+            const targetEl = document.getElementById('pdf-capture-target');
+            targetEl.innerHTML = buildA4DocumentHTML(payload);
+            overlay.style.display = 'block';
+            overlay.scrollTop = 0;
+            window.scrollTo(0, 0);
+
+            // Allow browser layout & images (Base64 logo + signature PNGs) to paint completely (~320ms)
+            await new Promise(resolve => setTimeout(resolve, 320));
+
+            const safeClient = payload.clientName.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 22);
+            const safeType = payload.type.replace(/[^a-zA-Z0-9]/g, '_');
+            const fileName = `${safeType}_${payload.number}_${safeClient}.pdf`;
+
+            const pdfOptions = {
+                margin: 0,
+                filename: fileName,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: {
+                    scale: 2,
+                    useCORS: true,
+                    allowTaint: true,
+                    backgroundColor: '#ffffff',
+                    scrollX: 0,
+                    scrollY: 0,
+                    windowWidth: 850
+                },
+                jsPDF: {
+                    unit: 'mm',
+                    format: 'a4',
+                    orientation: 'portrait'
+                }
+            };
+
+            try {
+                if (shareWhatsApp) {
+                    const worker = html2pdf().set(pdfOptions).from(targetEl).toPdf();
+                    const pdfDoc = await worker.get('pdf');
+                    const pdfBlob = pdfDoc.output('blob');
+                    const pdfFile = new File([pdfBlob], fileName, { type: 'application/pdf' });
+
+                    const waText = `Olá *${payload.clientName}*! Segue o *${payload.type}* *#${payload.number}* emitido por *${payload.ownerName}*.\n\n*Valor Total:* ${formatCurrency(payload.total)}\n*Pagamento:* ${payload.payment}`;
+
+                    if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+                        await navigator.share({
+                            title: `${payload.type} #${payload.number}`,
+                            text: waText,
+                            files: [pdfFile]
+                        });
+                        showToast('PDF compartilhado!', 'success');
+                    } else {
+                        await html2pdf().set(pdfOptions).from(targetEl).save();
+                        const phoneClean = (payload.clientPhone || '').replace(/\D/g, '');
+                        const waUrl = phoneClean
+                            ? `https://wa.me/${phoneClean.startsWith('55') ? phoneClean : '55' + phoneClean}?text=${encodeURIComponent(waText)}`
+                            : `https://wa.me/?text=${encodeURIComponent(waText)}`;
+                        window.open(waUrl, '_blank', 'noopener');
+                        showToast('PDF baixado! WhatsApp aberto para envio.', 'success');
+                    }
+                } else {
+                    await html2pdf().set(pdfOptions).from(targetEl).save();
+                    showToast(`PDF #${payload.number} gerado com sucesso!`, 'success');
+                }
+            } catch (err) {
+                console.error('Erro ao gerar PDF:', err);
+                showToast('Erro ao gerar PDF. Use o botão "Imprimir / Salvar PDF Nativo".', 'error');
+            } finally {
+                overlay.style.display = 'none';
+            }
+        }
+
+        /* ==========================================================================
+           7. DOCUMENT HISTORY & GLOBAL AUDIT
+           ========================================================================== */
+        function saveDocumentRecord(docObj) {
+            const docs = getAllDocumentsHistory();
+            docs.unshift(docObj);
+            if (docs.length > 300) docs.pop();
+            saveAllDocumentsHistory(docs, true);
+        }
+
+        function getUserDocuments() {
+            const uid = currentSession?.user?.id || 'admin';
+            return getAllDocumentsHistory().filter(d => d.ownerId === uid);
+        }
+
+        function renderHistoryList() {
+            const search = (document.getElementById('history-search').value || '').toLowerCase();
+            const typeFilter = document.getElementById('history-type-filter').value;
+            const docs = getUserDocuments().filter(d => {
+                const matchType = typeFilter === 'ALL' || d.type === typeFilter;
+                const matchText = d.clientName.toLowerCase().includes(search) ||
+                    String(d.number).toLowerCase().includes(search) ||
+                    d.type.toLowerCase().includes(search);
+                return matchType && matchText;
+            });
+
+            const container = document.getElementById('history-list-container');
+            if (docs.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-navy-800/70 border border-slate-800 rounded-2xl p-8 text-center">
+                        <i class="fa-solid fa-folder-open text-3xl text-slate-600 mb-2"></i>
+                        <p class="text-sm text-slate-400">Nenhum documento encontrado no histórico.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = docs.map(doc => `
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2 mb-1">
+                            <span class="text-[10px] font-black px-2 py-0.5 rounded bg-gold-500/20 text-gold-400">${escapeHtml(doc.type)}</span>
+                            <span class="text-xs font-mono font-bold text-white">#${escapeHtml(doc.number)}</span>
+                            <span class="text-xs text-slate-400">&bull; ${formatDateBR(doc.date)}</span>
+                        </div>
+                        <h4 class="text-sm font-bold text-white">${escapeHtml(doc.clientName)}</h4>
+                        <p class="text-xs font-extrabold text-emerald-400 mt-0.5">${formatCurrency(doc.total)} <span class="text-slate-400 font-normal">(${escapeHtml(doc.payment)})</span></p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="reopenDocumentInGenerator('${doc.id}')" class="px-3 py-2 rounded-xl bg-obsidian hover:bg-navy-700 border border-gold-500/35 text-gold-400 text-xs font-bold flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-rotate-left"></i> Reabrir / Duplicar
+                        </button>
+                        <button type="button" onclick="reprintDocById('${doc.id}', false)" class="px-3 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian text-xs font-extrabold flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-file-pdf"></i> Baixar PDF Novamente
+                        </button>
+                        <button type="button" onclick="reprintDocById('${doc.id}', true)" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition">
+                            <i class="fa-brands fa-whatsapp"></i> WhatsApp
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function reopenDocumentInGenerator(docId) {
+            const doc = getAllDocumentsHistory().find(d => d.id === docId);
+            if (!doc) return;
+
+            selectDocType(doc.type);
+            document.getElementById('doc-number').value = peekNextSequentialNumber();
+            document.getElementById('doc-date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('doc-due-date').value = doc.dueDate || addDaysToToday(15);
+            document.getElementById('client-name').value = doc.clientName || '';
+            document.getElementById('client-doc').value = doc.clientDoc || '';
+            document.getElementById('client-phone').value = doc.clientPhone || '';
+            document.getElementById('client-address').value = doc.clientAddress || '';
+            document.getElementById('doc-discount').value = doc.discount || 0;
+            document.getElementById('doc-payment').value = doc.payment || 'PIX';
+            document.getElementById('doc-warranty').value = doc.warranty || '';
+            document.getElementById('doc-notes').value = doc.notes || '';
+
+            docItems = (doc.items && doc.items.length)
+                ? doc.items.map((it, i) => ({ id: Date.now() + i, desc: it.desc, qty: it.qty, price: it.price }))
+                : [{ id: Date.now(), desc: '', qty: 1, price: 0 }];
+
+            renderDocItems();
+            switchTab('generator');
+            showToast(`Documento #${doc.number} carregado para edição/novo envio.`, 'info');
+        }
+
+        function reprintDocById(docId, shareWa) {
+            const doc = getAllDocumentsHistory().find(d => d.id === docId);
+            if (doc) {
+                generateAndDownloadPDF(shareWa, doc);
+            }
+        }
+
+        function renderGlobalAuditList() {
+            const search = (document.getElementById('audit-search').value || '').toLowerCase();
+            const docs = getAllDocumentsHistory().filter(d =>
+                d.clientName.toLowerCase().includes(search) ||
+                String(d.number).toLowerCase().includes(search) ||
+                (d.ownerName || '').toLowerCase().includes(search) ||
+                d.type.toLowerCase().includes(search)
+            );
+
+            const container = document.getElementById('audit-list-container');
+            if (docs.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-navy-800/70 border border-slate-800 rounded-2xl p-8 text-center">
+                        <p class="text-sm text-slate-400">Nenhum registro encontrado na auditoria global.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = docs.map(doc => `
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2 mb-1">
+                            <span class="text-[10px] font-black px-2 py-0.5 rounded bg-gold-500/20 text-gold-400">${escapeHtml(doc.type)}</span>
+                            <span class="text-xs font-mono font-bold text-white">#${escapeHtml(doc.number)}</span>
+                            <span class="text-xs text-slate-400">&bull; ${formatDateBR(doc.date)}</span>
+                            <span class="text-[11px] text-sky-300 font-semibold">Emissor: ${escapeHtml(doc.ownerName || doc.ownerLogin)}</span>
+                        </div>
+                        <h4 class="text-sm font-bold text-white">Cliente: ${escapeHtml(doc.clientName)}</h4>
+                        <p class="text-xs font-extrabold text-emerald-400 mt-0.5">${formatCurrency(doc.total)} <span class="text-slate-400 font-normal">(${escapeHtml(doc.payment)})</span></p>
+                    </div>
+                    <button type="button" onclick="reprintDocById('${doc.id}', false)" class="px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian text-xs font-extrabold flex items-center gap-1.5 self-start sm:self-auto transition">
+                        <i class="fa-solid fa-file-pdf"></i> Baixar PDF
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        /* ==========================================================================
+           8. ADMIN MASTER & RESELLER MANAGEMENT PANEL
+           ========================================================================== */
+        function getVisibleUsers() {
+            const all = getAllUsers();
+            if (currentSession.role === 'admin') return all;
+            return all.filter(u => u.ownerId === currentSession.user.id);
+        }
+
+        function renderUsersManagementList() {
+            const isAdmin = currentSession.role === 'admin';
+            const demoCard = document.getElementById('admin-demo-config-card');
+            const fbCard = document.getElementById('admin-firebase-card');
+
+            if (isAdmin) {
+                demoCard.classList.remove('hidden');
+                fbCard.classList.remove('hidden');
+                const cfg = getDemoConfig();
+                document.getElementById('cfg-plan-price').value = normalizePlanPrice(cfg.planPrice);
+                document.getElementById('cfg-demo-client-val').value = cfg.clientValue;
+                document.getElementById('cfg-demo-client-unit').value = cfg.clientUnit;
+                document.getElementById('cfg-demo-reseller-val').value = cfg.resellerValue;
+                document.getElementById('cfg-demo-reseller-unit').value = cfg.resellerUnit;
+                populateFirebaseInputs();
+            } else {
+                demoCard.classList.add('hidden');
+                fbCard.classList.add('hidden');
+            }
+
+            document.getElementById('mgmt-panel-title').textContent = isAdmin
+                ? 'Painel Admin Master - VR GESTOR'
+                : 'Painel de Revenda - Gerenciar Clientes';
+
+            const users = getVisibleUsers();
+            const resellersCount = users.filter(u => u.role === 'revenda').length;
+            const clientsCount = users.filter(u => u.role === 'cliente').length;
+            const activeCount = users.filter(u => !u.blocked && !isAccountExpired(u.expiresAt)).length;
+            const expiredCount = users.filter(u => !u.blocked && isAccountExpired(u.expiresAt)).length;
+            const blockedCount = users.filter(u => u.blocked).length;
+
+            document.getElementById('management-metrics').innerHTML = `
+                ${isAdmin ? `
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-3.5">
+                    <span class="text-[11px] text-slate-400 block">Revendedores</span>
+                    <span class="text-xl font-black text-purple-400">${resellersCount}</span>
+                </div>` : ''}
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-3.5">
+                    <span class="text-[11px] text-slate-400 block">Clientes</span>
+                    <span class="text-xl font-black text-gold-400">${clientsCount}</span>
+                </div>
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-3.5">
+                    <span class="text-[11px] text-slate-400 block">Ativos</span>
+                    <span class="text-xl font-black text-emerald-400">${activeCount}</span>
+                </div>
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-3.5">
+                    <span class="text-[11px] text-slate-400 block">Expirados</span>
+                    <span class="text-xl font-black text-amber-400">${expiredCount}</span>
+                </div>
+                <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-3.5">
+                    <span class="text-[11px] text-slate-400 block">Bloqueados</span>
+                    <span class="text-xl font-black text-red-400">${blockedCount}</span>
+                </div>
+            `;
+
+            const search = (document.getElementById('mgmt-search').value || '').toLowerCase();
+            const statusFilter = document.getElementById('mgmt-filter-status').value;
+
+            const filtered = users.filter(u => {
+                const matchSearch = u.name.toLowerCase().includes(search) || u.login.toLowerCase().includes(search);
+                if (!matchSearch) return false;
+                const exp = isAccountExpired(u.expiresAt);
+                if (statusFilter === 'active') return !u.blocked && !exp;
+                if (statusFilter === 'expired') return !u.blocked && exp;
+                if (statusFilter === 'blocked') return u.blocked;
+                return true;
+            });
+
+            const listEl = document.getElementById('mgmt-users-list');
+            if (filtered.length === 0) {
+                listEl.innerHTML = `
+                    <div class="bg-navy-800/70 border border-slate-800 rounded-2xl p-8 text-center">
+                        <p class="text-sm text-slate-400">Nenhum cadastro encontrado.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(u => {
+                const exp = isAccountExpired(u.expiresAt);
+                const daysLeft = getDaysRemaining(u.expiresAt);
+
+                let statusBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-400">ATIVO (${daysLeft}d)</span>`;
+                if (u.blocked) {
+                    statusBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-500/20 text-red-400">BLOQUEADO</span>`;
+                } else if (exp) {
+                    statusBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/20 text-amber-300">EXPIRADO</span>`;
+                }
+
+                const roleBadge = u.role === 'revenda'
+                    ? `<span class="px-2 py-0.5 rounded text-[10px] font-black bg-purple-500/20 text-purple-300">REVENDA</span>`
+                    : `<span class="px-2 py-0.5 rounded text-[10px] font-black bg-sky-500/20 text-sky-300">CLIENTE</span>`;
+
+                return `
+                    <div class="bg-navy-800 border border-slate-700/80 rounded-2xl p-4 space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2 mb-1">
+                                    ${roleBadge}
+                                    ${statusBadge}
+                                    <span class="text-xs text-slate-400">Validade: <strong class="text-slate-200">${formatDateBR(u.expiresAt)}</strong></span>
+                                </div>
+                                <h3 class="text-base font-bold text-white">${escapeHtml(u.name)}</h3>
+                                <p class="text-xs text-slate-400 font-mono mt-0.5">
+                                    Login: <strong class="text-gold-400">${escapeHtml(u.login)}</strong> | Senha: <strong class="text-gold-400">${escapeHtml(u.pass)}</strong>
+                                </p>
+                            </div>
+
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" onclick="copyAccessCredentials('${u.id}')" class="px-3 py-2 rounded-xl bg-obsidian hover:bg-navy-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition">
+                                    <i class="fa-solid fa-copy text-gold-400"></i> Copiar Acesso
+                                </button>
+                                <button type="button" onclick="sendAccessWhatsApp('${u.id}')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition">
+                                    <i class="fa-brands fa-whatsapp"></i> WhatsApp
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="pt-3 border-t border-slate-700/70 flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[11px] text-slate-400 mr-1">Renovar:</span>
+                                <button type="button" onclick="renewUserDays('${u.id}', 30)" class="px-2.5 py-1 rounded-lg bg-gold-500/15 hover:bg-gold-500/30 text-gold-400 text-[11px] font-bold transition">+30d</button>
+                                <button type="button" onclick="renewUserDays('${u.id}', 60)" class="px-2.5 py-1 rounded-lg bg-gold-500/15 hover:bg-gold-500/30 text-gold-400 text-[11px] font-bold transition">+60d</button>
+                                <button type="button" onclick="renewUserDays('${u.id}', 90)" class="px-2.5 py-1 rounded-lg bg-gold-500/15 hover:bg-gold-500/30 text-gold-400 text-[11px] font-bold transition">+90d</button>
+                                <button type="button" onclick="renewUserDays('${u.id}', 365)" class="px-2.5 py-1 rounded-lg bg-gold-500/15 hover:bg-gold-500/30 text-gold-400 text-[11px] font-bold transition">+365d</button>
+                            </div>
+
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="openUserFormModal('${u.id}')" class="px-3 py-1.5 rounded-lg bg-obsidian hover:bg-navy-700 border border-slate-700 text-white text-xs font-semibold transition">
+                                    <i class="fa-solid fa-pen"></i> Editar
+                                </button>
+                                <button type="button" onclick="toggleBlockManagedUser('${u.id}')" class="px-3 py-1.5 rounded-lg ${u.blocked ? 'bg-emerald-600/20 text-emerald-400' : 'bg-amber-500/20 text-amber-300'} text-xs font-semibold transition">
+                                    <i class="fa-solid ${u.blocked ? 'fa-unlock' : 'fa-ban'}"></i> ${u.blocked ? 'Desbloquear' : 'Bloquear'}
+                                </button>
+                                <button type="button" onclick="deleteManagedUser('${u.id}')" class="px-2.5 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/30 text-red-400 text-xs font-semibold transition" title="Excluir">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function openUserFormModal(userId = null) {
+            const isAdmin = currentSession.role === 'admin';
+            document.getElementById('role-selector-group').classList.toggle('hidden', !isAdmin);
+
+            if (userId) {
+                const user = getAllUsers().find(u => u.id === userId);
+                if (!user) return;
+                document.getElementById('user-modal-title').textContent = 'Editar Acesso';
+                document.getElementById('edit-user-id').value = user.id;
+                document.getElementById('form-user-role').value = user.role;
+                document.getElementById('form-reseller-limit').value = user.clientLimit || 50;
+                document.getElementById('form-user-name').value = user.name;
+                document.getElementById('form-user-phone').value = user.phone || '';
+                document.getElementById('form-user-login').value = user.login;
+                document.getElementById('form-user-pass').value = user.pass;
+                document.getElementById('form-user-expires').value = user.expiresAt;
+            } else {
+                if (!isAdmin) {
+                    const limit = currentSession.user.clientLimit || 50;
+                    if (getVisibleUsers().length >= limit) {
+                        showToast(`Limite de ${limit} clientes atingido para esta revenda.`, 'error');
+                        return;
+                    }
+                }
+                document.getElementById('user-modal-title').textContent = 'Criar Novo Acesso';
+                document.getElementById('edit-user-id').value = '';
+                document.getElementById('form-user-role').value = 'cliente';
+                document.getElementById('form-user-name').value = '';
+                document.getElementById('form-user-phone').value = '';
+                document.getElementById('form-user-days').value = '30';
+                updateFormExpirationDate();
+                autoGenerateCredentials();
+            }
+
+            toggleResellerFields();
+            const modal = document.getElementById('user-form-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeUserFormModal() {
+            const modal = document.getElementById('user-form-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function toggleResellerFields() {
+            const role = document.getElementById('form-user-role').value;
+            document.getElementById('reseller-limit-group').classList.toggle('hidden', role !== 'revenda');
+        }
+
+        function autoGenerateCredentials() {
+            const rawName = document.getElementById('form-user-name').value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+            const prefix = rawName.length >= 3 ? rawName.substring(0, 6) : 'vruser';
+            const num = Math.floor(100 + Math.random() * 900);
+            const pass = Math.floor(100000 + Math.random() * 900000);
+            document.getElementById('form-user-login').value = `${prefix}${num}`;
+            document.getElementById('form-user-pass').value = `${pass}`;
+        }
+
+        function updateFormExpirationDate() {
+            const days = parseInt(document.getElementById('form-user-days').value, 10) || 30;
+            document.getElementById('form-user-expires').value = addDaysToToday(days);
+        }
+
+        function saveManagedUser(e) {
+            e.preventDefault();
+            const isAdmin = currentSession.role === 'admin';
+            const editId = document.getElementById('edit-user-id').value;
+            const role = isAdmin ? document.getElementById('form-user-role').value : 'cliente';
+            const name = document.getElementById('form-user-name').value.trim();
+            const phone = document.getElementById('form-user-phone').value.trim();
+            const login = document.getElementById('form-user-login').value.trim();
+            const pass = document.getElementById('form-user-pass').value.trim();
+            const expiresAt = document.getElementById('form-user-expires').value;
+            const clientLimit = parseInt(document.getElementById('form-reseller-limit').value, 10) || 50;
+
+            let users = getAllUsers();
+            if (users.some(u => u.login.toLowerCase() === login.toLowerCase() && u.id !== editId)) {
+                showToast('Este login já está em uso.', 'error');
+                return;
+            }
+
+            if (editId) {
+                const idx = users.findIndex(u => u.id === editId);
+                if (idx !== -1) {
+                    users[idx] = { ...users[idx], role, name, phone, login, pass, expiresAt, clientLimit };
+                }
+                showToast('Acesso atualizado!', 'success');
+            } else {
+                users.unshift({
+                    id: 'usr_' + Date.now(),
+                    role,
+                    name,
+                    phone,
+                    login,
+                    pass,
+                    expiresAt,
+                    clientLimit,
+                    ownerId: isAdmin ? 'admin' : currentSession.user.id,
+                    blocked: false,
+                    createdAt: new Date().toISOString()
+                });
+                showToast('Novo acesso criado!', 'success');
+            }
+
+            saveAllUsers(users, true);
+            closeUserFormModal();
+            renderUsersManagementList();
+        }
+
+        function renewUserDays(userId, daysToAdd) {
+            const users = getAllUsers();
+            const idx = users.findIndex(u => u.id === userId);
+            if (idx === -1) return;
+
+            const base = isAccountExpired(users[idx].expiresAt)
+                ? new Date()
+                : new Date(users[idx].expiresAt + 'T12:00:00');
+            base.setDate(base.getDate() + daysToAdd);
+            users[idx].expiresAt = base.toISOString().split('T')[0];
+            users[idx].blocked = false;
+
+            saveAllUsers(users, true);
+            renderUsersManagementList();
+            showToast(`Validade renovada em +${daysToAdd} dias!`, 'success');
+        }
+
+        function toggleBlockManagedUser(userId) {
+            const users = getAllUsers();
+            const idx = users.findIndex(u => u.id === userId);
+            if (idx === -1) return;
+            users[idx].blocked = !users[idx].blocked;
+            saveAllUsers(users, true);
+            renderUsersManagementList();
+            showToast(users[idx].blocked ? 'Acesso bloqueado.' : 'Acesso desbloqueado!', 'info');
+        }
+
+        function deleteManagedUser(userId) {
+            openConfirmModal(
+                'Excluir Acesso',
+                'Deseja excluir este usuário permanentemente?',
+                () => {
+                    const updated = getAllUsers().filter(u => u.id !== userId);
+                    saveAllUsers(updated, true);
+                    renderUsersManagementList();
+                    showToast('Usuário excluído.', 'info');
+                }
+            );
+        }
+
+        function buildAccessMessage(user) {
+            const roleLabel = user.role === 'revenda' ? 'Painel de Revenda + Gerador PDF' : 'Gerador Instantâneo de PDFs';
+            return `*VR GESTOR - DADOS DE ACESSO*\n\n` +
+                `Olá *${user.name}*! Seu acesso ao *${roleLabel}* está liberado:\n\n` +
+                `🔗 *Link do App:* ${window.location.href}\n` +
+                `👤 *Login:* ${user.login}\n` +
+                `🔑 *Senha:* ${user.pass}\n` +
+                `📅 *Validade:* ${formatDateBR(user.expiresAt)}\n\n` +
+                `💡 _Abra no Chrome (Android) ou Safari (iPhone) e toque em "Adicionar à tela inicial" para usar como app!_\n\n` +
+                `💰 *Plano:* ${getFormattedMonthlyPrice()}.`;
+        }
+
+        function copyAccessCredentials(userId) {
+            const user = getAllUsers().find(u => u.id === userId);
+            if (!user) return;
+            const text = buildAccessMessage(user);
+
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+
+            showToast('Credenciais copiadas!', 'success');
+        }
+
+        function sendAccessWhatsApp(userId) {
+            const user = getAllUsers().find(u => u.id === userId);
+            if (!user) return;
+            const encoded = encodeURIComponent(buildAccessMessage(user));
+            const cleanPhone = (user.phone || '').replace(/\D/g, '');
+            const url = cleanPhone
+                ? `https://wa.me/${cleanPhone.startsWith('55') ? cleanPhone : '55' + cleanPhone}?text=${encoded}`
+                : `https://wa.me/?text=${encoded}`;
+            window.open(url, '_blank', 'noopener');
+        }
+
+        /* ==========================================================================
+           9. UTILITIES, TOASTS & INITIALIZATION
+           ========================================================================== */
+        function formatCurrency(val) {
+            return Number(val || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        }
+
+        function formatDateBR(isoDate) {
+            if (!isoDate) return '-';
+            const parts = String(isoDate).split('-');
+            if (parts.length !== 3) return isoDate;
+            return `${parts[2]}/${parts[1]}/${parts[0]}`;
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const palette = {
+                success: 'bg-emerald-600 text-white border-emerald-400',
+                error: 'bg-red-600 text-white border-red-400',
+                info: 'bg-navy-800 text-gold-400 border-gold-500/50'
+            };
+            const icons = {
+                success: 'fa-circle-check',
+                error: 'fa-circle-xmark',
+                info: 'fa-circle-info'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-xs font-bold fade-in ${palette[type] || palette.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info} text-base"></i><span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.25s ease';
+                setTimeout(() => toast.remove(), 250);
+            }, 3000);
+        }
+
+        function openConfirmModal(title, message, onConfirm) {
+            const modal = document.getElementById('custom-modal');
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+
+            const cancelBtn = document.getElementById('modal-cancel-btn');
+            const confirmBtn = document.getElementById('modal-confirm-btn');
+
+            cancelBtn.onclick = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            };
+
+            confirmBtn.onclick = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                if (typeof onConfirm === 'function') onConfirm();
+            };
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            initPWA();
+            seedInitialData();
+            updateLoginDemoLabels();
+            updatePlanPriceDisplays();
+            updateCloudStatusBadges(false);
+            await initFirebaseRealtimeSync(null, true);
+            checkSavedSession();
+        });
+
+        window.addEventListener('resize', () => {
+            if (!document.getElementById('view-generator').classList.contains('hidden')) {
+                resizeSignatureCanvases();
+            }
+        });
+    </script>
+</body>
+</html>
